@@ -15,13 +15,23 @@ fail() { log "FAIL: $*"; FAILS+=("$*"); }
 shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
 
 # --- uiautomator helpers -------------------------------------------------------------------------
+DUMP_ERR_SHOWN=0
 dump() { # dump [name] -> $OUT/ui.xml (and a named copy)
+  local err=""
+  rm -f "$OUT/ui.xml"
   for _ in 1 2 3; do
-    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null && grep -q '<hierarchy' "$OUT/ui.xml" && break
+    err=$(adb shell uiautomator dump /sdcard/ui.xml 2>&1)
+    adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null; adb shell rm -f /sdcard/ui.xml
+    grep -q '<hierarchy' "$OUT/ui.xml" 2>/dev/null && break
     sleep 1
   done
+  if ! grep -q '<hierarchy' "$OUT/ui.xml" 2>/dev/null; then
+    [ $DUMP_ERR_SHOWN -lt 3 ] && { log "uiautomator dump failed: $err"; DUMP_ERR_SHOWN=$((DUMP_ERR_SHOWN + 1)); }
+    echo '<hierarchy/>' > "$OUT/ui.xml"
+  fi
   [ -n "${1:-}" ] && cp "$OUT/ui.xml" "$OUT/ui-$1.xml"; true
 }
+show() { log "screen ($1): $(screen_text | tr '\n' '|' | cut -c1-600)"; }
 # find REGEX [ATTR-FILTER]: prints "x y" of the first node whose text or content-desc matches REGEX (case-insensitive)
 find_node() {
   python3 - "$OUT/ui.xml" "$1" "${2:-}" <<'PY'
@@ -54,7 +64,7 @@ tap() {
     if xy=$(find_node "$pat"); then adb shell input tap $xy; sleep 1.2; return 0; fi
     adb shell input swipe 540 1700 540 700 350; sleep 0.8
   done
-  log "no element matching /$pat/"; return 1
+  log "no element matching /$pat/"; show "$pat"; return 1
 }
 scroll_top() { for _ in 1 2 3 4; do adb shell input swipe 540 600 540 1800 250; done; sleep 0.5; }
 allow_dialogs() { for _ in 1 2; do dump; xy=$(find_node '^(Allow|ALLOW|While using the app)$') && { adb shell input tap $xy; sleep 1; }; done; true; }
@@ -72,7 +82,7 @@ onboard() {
   local pkg="$1" who="$2"
   for step in $(seq 1 12); do
     allow_dialogs
-    dump "onboard-$who-$step"
+    dump "onboard-$who-$step"; show "$who setup $step"
     if find_node '^Today$' >/dev/null && ! find_node '^(Next|Start|Continue|Get started|Let.s go|Done|Skip)$' >/dev/null; then log "$who: setup done"; return 0; fi
     local xy
     if xy=$(find_node '^(Start|Get started|Let.s go|Done|Finish)$'); then adb shell input tap $xy
@@ -92,7 +102,11 @@ install_both() {
   for p in $PR $PA; do adb shell pm grant "$p" android.permission.POST_NOTIFICATIONS 2>/dev/null || true; done
 }
 
-adb wait-for-device; adb logcat -c
+adb wait-for-device
+until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
+# let the freshly booted emulator settle (Play services etc.) so boot-time ANRs aren't blamed on the app
+for i in $(seq 1 24); do L=$(adb shell cat /proc/loadavg | cut -d' ' -f1); log "load $L"; awk "BEGIN{exit !($L < 4)}" && break; sleep 10; done
+adb shell input keyevent 3; sleep 2; adb logcat -c
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
 log "mode=$MODE  apks: $APK_R $APK_A"

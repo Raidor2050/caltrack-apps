@@ -21,25 +21,26 @@ class TodayWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         // Refresh the numbers (also rolls the day over), then draw.
         runCatching { Store.init(ctx.applicationContext); Store.refreshWidget() }
-        render(ctx, mgr, ids)
+        runCatching { render(ctx, mgr, ids) }
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_WATER -> {
+            ACTION_WATER -> runCatching {
                 Store.init(ctx.applicationContext)
-                Store.addWater(Store.settings.activePersonId, 250)
+                // Always this phone's own person: the partner's water comes from their own phone by sync.
+                Store.addWater(com.raiyan.caltrack.Flavor.ME, 250)
                 Store.flushNow()
                 renderAll(ctx)
             }
-            ACTION_SWITCH -> {
+            ACTION_SWITCH -> runCatching {
                 Store.init(ctx.applicationContext)
                 val other = Store.partnerOf(Store.settings.activePersonId)
                 if (other != null) Store.setActivePerson(other.id)
                 Store.flushNow()
                 renderAll(ctx)
             }
-            "com.raiyan.caltrack.WIDGET_REFRESH" -> renderAll(ctx)
+            "com.raiyan.caltrack.WIDGET_REFRESH" -> runCatching { renderAll(ctx) }
             else -> super.onReceive(ctx, intent)
         }
     }

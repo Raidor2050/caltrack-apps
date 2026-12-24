@@ -10,6 +10,16 @@ KOTLIN_LIBS="${KOTLIN_LIBS:-/opt/kotlinc-libs}"
 AAPT2="${AAPT2:-aapt2}"; DX="${DX:-dalvik-exchange}"
 STDLIB="$KOTLIN_LIBS/kotlin-stdlib-2.0.21.jar"
 # One APK per person: ./build.sh raiyan | ./build.sh afra | ./build.sh (both)
+# Sync key (both apps must share it, or they can't read each other's data). Source, in order:
+#   SYNC_KEY_FILE=path/to/sync-key.txt   (file content)
+#   CALTRACK_SYNC_KEY=...                (e.g. a GitHub Actions secret)
+#   else a random key for this build only (both flavors of one ./build.sh run share it).
+# The key is never printed.
+if [ -z "${SYNC_KEY_FILE:-}" ] && [ -z "${CALTRACK_SYNC_KEY:-}" ]; then
+  CALTRACK_SYNC_KEY="$(openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64)"
+  export CALTRACK_SYNC_KEY
+  echo "WARNING: no SYNC_KEY_FILE or CALTRACK_SYNC_KEY set: using a random sync key. These APKs sync only with each other, not with release builds." >&2
+fi
 if [ $# -eq 0 ]; then "$0" raiyan; "$0" afra; exit 0; fi
 ME="$1"; case "$ME" in raiyan) PARTNER=afra; NAME=Raiyan ;; afra) PARTNER=raiyan; NAME=Afra ;; *) echo "usage: $0 [raiyan|afra]"; exit 1 ;; esac
 APP_ID="com.raiyan.caltrack.$ME"
@@ -19,6 +29,17 @@ cat > "$OUT/src/Flavor.kt" <<KT
 package com.raiyan.caltrack
 object Flavor { const val ME = "$ME"; const val PARTNER = "$PARTNER" }
 KT
+if [ -n "${SYNC_KEY_FILE:-}" ]; then
+  [ -r "$SYNC_KEY_FILE" ] || { echo "SYNC_KEY_FILE is not readable" >&2; exit 1; }
+  SK="$(tr -d ' \t\r\n' < "$SYNC_KEY_FILE")"
+else
+  SK="$(printf %s "$CALTRACK_SYNC_KEY" | tr -d ' \t\r\n')"
+fi
+[ -n "$SK" ] || { echo "The sync key is empty" >&2; exit 1; }
+# Only base64-ish characters go into Kotlin source; anything else is base64-encoded first.
+if ! printf %s "$SK" | grep -Eq '^[A-Za-z0-9+/=_-]+$'; then SK="$(printf %s "$SK" | base64 -w0)"; fi
+( umask 077; printf 'package com.raiyan.caltrack\nobject BuildSecrets { const val SYNC_KEY = "%s" }\n' "$SK" > "$OUT/src/BuildSecrets.kt" )
+unset SK
 
 echo "== resources"
 "$AAPT2" compile --dir app/src/main/res -o "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
@@ -32,7 +53,7 @@ CP=$(ls "$KOTLIN_LIBS"/*.jar | tr '\n' ':')
 java -Xmx3g -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-reflect -no-stdlib -nowarn \
    -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -Xstring-concat=inline \
    -Xno-param-assertions -Xno-call-assertions -Xno-receiver-assertions \
-   -cp "$ANDROID_JAR:$STDLIB:$OUT/classes" -d "$OUT/classes" "$OUT/src/Flavor.kt" $(find app/src/main/kotlin -name '*.kt' ! -name Flavor.kt) 2>&1 | grep -v JAVA_TOOL || true
+   -cp "$ANDROID_JAR:$STDLIB:$OUT/classes" -d "$OUT/classes" "$OUT/src/Flavor.kt" "$OUT/src/BuildSecrets.kt" $(find app/src/main/kotlin -name '*.kt' ! -name Flavor.kt ! -name BuildSecrets.kt) 2>&1 | grep -v JAVA_TOOL || true
 [ -n "$(find "$OUT/classes" -name 'MainActivity.class')" ]
 
 echo "== dex"

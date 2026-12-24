@@ -183,11 +183,9 @@ object ProfileScreen {
         if (guard("permission") { Reminders.needsPermission(a) } == true) {
             val warn = Card.tinted(a, p.coral, 0.12f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
             warn.addView(text(a, TextStyle.BODY_STRONG, p.ink, "Turn on notifications to get these"))
-            if (hasNotificationRequest(a)) {
-                val b = PrimaryButton(a, "Turn on notifications", IconKind.CHECK, p.coral, tonal = true)
-                b.onClick = { requestNotifications(a) }
-                warn.addView(b, LinearLayout.LayoutParams(-1, dp(a, 44)).apply { topMargin = dp(a, 8) })
-            } else warn.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Android settings → Apps → CalTrack → Notifications"), lpMatch(4, a))
+            val b = PrimaryButton(a, "Turn on notifications", IconKind.CHECK, p.coral, tonal = true)
+            b.onClick = { guard("notification request") { a.requestNotifications() } }
+            warn.addView(b, LinearLayout.LayoutParams(-1, dp(a, 44)).apply { topMargin = dp(a, 8) })
             card.addView(warn, lpMatch(0, a).apply { bottomMargin = dp(a, 8) })
         }
         val detail = vcol(a)
@@ -229,13 +227,6 @@ object ProfileScreen {
         detail.alpha = if (pr.enabled) 1f else 0.4f
         card.addView(detail)
         c.add(card)
-    }
-
-    private fun hasNotificationRequest(a: MainActivity): Boolean =
-        runCatching { a.javaClass.getMethod("requestNotifications") }.isSuccess
-
-    private fun requestNotifications(a: MainActivity) {
-        runCatching { a.javaClass.getMethod("requestNotifications").invoke(a) }
     }
 
     fun syncCard(a: MainActivity, c: LinearLayout) {

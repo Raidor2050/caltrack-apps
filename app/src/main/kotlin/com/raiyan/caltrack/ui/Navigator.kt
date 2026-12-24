@@ -208,8 +208,12 @@ class Navigator(private val container: FrameLayout) {
                 inn.alpha = 0f; inn.scaleX = 0.94f; inn.scaleY = 0.94f
                 out.animate().alpha(0f).setDuration(outMs).setStartDelay(0L).setInterpolator(AccelerateInterpolator())
                     .withEndAction { if (leaving.remove(out)) { container.removeView(out); reset(out) } }.start()
-                inn.animate().alpha(1f).scaleX(1f).scaleY(1f).setStartDelay(outMs).setDuration(durationMs - outMs)
+                inn.animate().alpha(1f).setStartDelay(outMs).setDuration(durationMs - outMs)
                     .setInterpolator(DecelerateInterpolator(1.6f)).withLayer().start()
+                // scale settles on a soft spring (tiny overshoot) for a springier tab switch
+                val sp = Spring(420f, 0.62f, 0.0005f) { v -> inn.scaleX = v; inn.scaleY = v }
+                sp.snapTo(0.94f)
+                inn.postDelayed({ if (inn.parent === container) sp.animateTo(1f) else { inn.scaleX = 1f; inn.scaleY = 1f } }, outMs)
             }
             Transition.NONE, Transition.CONTAINER -> {}
         }

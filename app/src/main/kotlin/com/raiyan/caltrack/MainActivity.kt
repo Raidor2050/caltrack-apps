@@ -29,6 +29,7 @@ class MainActivity : Activity() {
         Store.init(this)
         com.raiyan.caltrack.engine.Sync.start(this)
         com.raiyan.caltrack.engine.Sync.schedule(this)
+        runCatching { com.raiyan.caltrack.engine.Reminders.reschedule(this) }
         Motion.sync(this)
         EdgeToEdge.setup(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Theme.c(this@MainActivity).bg) }
@@ -48,10 +49,14 @@ class MainActivity : Activity() {
         setContentView(root)
         if (!Store.settings.onboarded) {
             bottom.visibility = android.view.View.GONE
-            nav.replaceRoot(Onboarding.build(this) { bottom.visibility = android.view.View.VISIBLE; showTab(0) }, Transition.NONE)
+            nav.replaceRoot(Onboarding.build(this) {
+                bottom.visibility = android.view.View.VISIBLE; showTab(0)
+                root.postDelayed({ maybeShowTogetherIntro() }, 700L)
+            }, Transition.NONE)
         } else {
             showTab(0, first = true)
             handleIntent(intent)
+            root.postDelayed({ maybeShowTogetherIntro() }, 900L)
         }
         root.post { reportLastCrash(); dailyUpdateCheck() }
     }
@@ -59,12 +64,118 @@ class MainActivity : Activity() {
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
     private fun handleIntent(i: Intent?) {
-        when (i?.getStringExtra("open")) {
+        if (i == null) return
+        when (i.getStringExtra("open")) {
             "log" -> root().post { LogFlow.openChooser(this) }
             "camera" -> root().post { LogFlow.startWithCamera(this) }
             "water" -> root().post { openWater() }
         }
-        i?.removeExtra("open")
+        i.removeExtra("open")
+        // reminder notification taps (Reminders.EXTRA_OPEN)
+        val open = runCatching { i.getStringExtra(EXTRA_REMINDER_OPEN) }.getOrNull()
+        if (open != null) {
+            i.removeExtra(EXTRA_REMINDER_OPEN)
+            root().post {
+                runCatching {
+                    when (open) {
+                        "water" -> { if (tab != 0) showTab(0); openWater() }
+                        "log" -> LogFlow.openChooser(this)
+                        "move" -> showTab(3)
+                    }
+                }
+            }
+        }
+        // nudge notification taps (Nudges.EXTRA_NUDGE)
+        if (i.hasExtra(com.raiyan.caltrack.engine.Nudges.EXTRA_NUDGE)) {
+            val id = runCatching { i.getStringExtra(com.raiyan.caltrack.engine.Nudges.EXTRA_NUDGE) }.getOrNull()
+            i.removeExtra(com.raiyan.caltrack.engine.Nudges.EXTRA_NUDGE)
+            root().postDelayed({ runCatching { NudgeOverlay.showById(this, id) } }, 250L)
+        }
+    }
+
+    // ---------- reminders & nudges ----------
+
+    private val nudgeListener: () -> Unit = { if (Store.settings.onboarded) runCatching { NudgeOverlay.showUnseen(this) } }
+
+    private fun togetherPrefs() = getSharedPreferences("together_ui", MODE_PRIVATE)
+
+    private fun notificationsMissing(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 33 &&
+            (checkSelfPermission(PERM_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                runCatching { com.raiyan.caltrack.engine.Reminders.needsPermission(this) }.getOrDefault(false))
+
+    /** Once, after onboarding: a friendly sheet about reminders and nudges, then the notification permission. */
+    private fun maybeShowTogetherIntro() {
+        if (isFinishing || !Store.settings.onboarded) return
+        val prefs = togetherPrefs()
+        if (prefs.getBoolean("intro_shown", false)) return
+        prefs.edit().putBoolean("intro_shown", true).apply()
+        runCatching { showTogetherIntro() }
+    }
+
+    private fun showTogetherIntro() {
+        val p = Theme.c(this)
+        val partnerName = Together.partnerName()
+        val col = vcol(this)
+        val pip = MascotView(this)
+        col.addView(pip, android.widget.LinearLayout.LayoutParams(dp(this, 120), dp(this, 140)).apply { gravity = Gravity.CENTER_HORIZONTAL })
+        col.addView(text(this, TextStyle.BODY, p.inkSoft, "Little reminders, and little love notes for $partnerName.").apply { gravity = Gravity.CENTER })
+        val q = runCatching { com.raiyan.caltrack.engine.Reminders.prefs(this) }.getOrNull()
+        fun hourLabel(h: Int) = runCatching { com.raiyan.caltrack.engine.Dates.clock(h * 60, Store.settings.use24h) }.getOrDefault("$h:00")
+        val quiet = if (q != null) "Quiet from ${hourLabel(q.quietStart)} to ${hourLabel(q.quietEnd)}." else "Quiet at night."
+        val rows = listOf(
+            Triple("💧", "Gentle reminders", "To drink water, eat and move during the day. $quiet"),
+            Triple("❤️", "Nudges for $partnerName", "Send an I love you, a water reminder or a hug. It pops up on $partnerName's phone with hearts."),
+            Triple("⚙️", "Your choice", "Change or turn them off any time in Profiles.")
+        )
+        rows.forEachIndexed { i, (e, t, c) ->
+            val r = hrow(this).apply { setPadding(0, dp(this@MainActivity, 8), 0, dp(this@MainActivity, 8)) }
+            r.addView(emojiBubble(this, e, if (i == 1) p.rose else p.sky))
+            val tc = vcol(this).apply { setPadding(dp(this@MainActivity, 12), 0, 0, 0) }
+            tc.addView(text(this, TextStyle.BODY_STRONG, p.ink, t))
+            tc.addView(text(this, TextStyle.CAPTION, p.inkSoft, c))
+            r.addView(tc, android.widget.LinearLayout.LayoutParams(0, -2, 1f))
+            col.addView(r, android.widget.LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(this@MainActivity, if (i == 0) 12 else 0) })
+        }
+        val need = notificationsMissing()
+        val go = PrimaryButton(this, if (need) "🔔  Turn on notifications" else "Sounds lovely ❤️", null, p.rose)
+        col.addView(go, android.widget.LinearLayout.LayoutParams(-1, dp(this, 56)).apply { topMargin = dp(this@MainActivity, 16) })
+        var later: android.widget.TextView? = null
+        if (need) {
+            later = text(this, TextStyle.BODY_STRONG, p.inkSoft, "Maybe later").apply { gravity = Gravity.CENTER; setPadding(0, dp(this@MainActivity, 14), 0, dp(this@MainActivity, 6)) }
+            col.addView(later, android.widget.LinearLayout.LayoutParams(-1, -2))
+        }
+        val h = Sheet.show(this, col, "Reminders & nudges")
+        go.onClick = { h.dismiss(); if (need) root().postDelayed({ requestNotifications() }, 250L) }
+        later?.pressable(0.96f) { h.dismiss() }
+        pip.postDelayed({ pip.wave() }, 400L)
+        col.staggerIn(40L, 60L)
+    }
+
+    /** Asks for the notification permission on Android 13+ (Profile's reminders card calls this too). */
+    fun requestNotifications() {
+        runCatching {
+            if (notificationsMissing() && checkSelfPermission(PERM_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(PERM_NOTIFICATIONS), REQ_NOTIF)
+            } else {
+                com.raiyan.caltrack.engine.Reminders.reschedule(this)
+                Snack.show(this, "Notifications are on", "🔔", 1800L)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQ_NOTIF) return
+        val ok = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
+        runCatching { com.raiyan.caltrack.engine.Reminders.reschedule(this) }
+        if (ok) Snack.show(this, "Reminders and nudges are on", "🔔", 2200L)
+        else Snack.show(this, "Notifications are off. You can turn them on in Settings.", "🔕", "Settings") {
+            runCatching {
+                startActivity(Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, packageName))
+            }
+        }
     }
 
     private fun root() = window.decorView
@@ -91,6 +202,7 @@ class MainActivity : Activity() {
 
     @Deprecated("Activity back handling for API 26+")
     override fun onBackPressed() {
+        if (NudgeOverlay.handleBack(this)) return
         if (Sheet.handleBack(this)) return
         if (nav.handleBack()) return
         if (tab != 0) { showTab(0); return }
@@ -141,10 +253,16 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onPause() { super.onPause(); Store.flushNow() }
+    override fun onPause() {
+        super.onPause()
+        runCatching { com.raiyan.caltrack.engine.Nudges.removeListener(nudgeListener) }
+        Store.flushNow()
+    }
 
     override fun onResume() {
         super.onResume()
+        runCatching { com.raiyan.caltrack.engine.Nudges.addListener(nudgeListener) }
+        if (Store.settings.onboarded) root().postDelayed({ if (!isFinishing) nudgeListener() }, 600L)
         val s = com.raiyan.caltrack.engine.Sync
         if (s.isPaired(this) && System.currentTimeMillis() - s.lastSent(this) > 120_000) s.syncNow(this)
     }
@@ -193,5 +311,10 @@ class MainActivity : Activity() {
         return col
     }
 
-    companion object { const val REQ_CAMERA = 41; const val REQ_PICK = 42 }
+    companion object {
+        const val REQ_CAMERA = 41; const val REQ_PICK = 42; const val REQ_NOTIF = 43
+        const val PERM_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
+        /** Same value as Reminders.EXTRA_OPEN ("water" | "log" | "move"). */
+        const val EXTRA_REMINDER_OPEN = "com.raiyan.caltrack.OPEN"
+    }
 }

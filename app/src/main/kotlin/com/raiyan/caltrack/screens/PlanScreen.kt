@@ -98,17 +98,30 @@ object PlanScreen {
             body.add(empty, 12)
             return
         }
+        val fasters = people.filter { Fasting.enabled(it) }
         MealType.values().forEach { m ->
             val ms = slots.filter { it.meal == m }
-            if (ms.isEmpty()) return@forEach
+            // People who fast through this meal get a calm placeholder instead of an empty slot.
+            val skipping = fasters.filter { pr -> m !in Fasting.meals(pr) && ms.none { pr.id in it.personIds } }
+            if (ms.isEmpty() && skipping.isEmpty()) return@forEach
             body.add(text(a, TextStyle.LABEL, p.inkSoft, "${m.emoji} ${m.label.uppercase()}"), 16)
-            ms.forEach { slot -> body.add(slotCard(a, slot), 6) }
+            ms.forEach { slot -> guard("slot") { body.add(slotCard(a, slot), 6) } }
+            skipping.forEach { pr ->
+                val w = Fasting.window(pr)
+                val cap = if (w == null) "" else "Eating window opens at ${Dates.clock(w.startHour * 60, Store.settings.use24h)}. Water, black tea and coffee are fine."
+                val ph = Card.tinted(a, p.plum, 0.08f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
+                ph.addView(listRow(a, "⏳", "${pr.name} is fasting", cap, p.plum))
+                body.add(ph, 6)
+            }
         }
     }
 
     private fun slotCard(a: MainActivity, slot: PlanSlot): View {
         val p = a.pal
         val r = RecipeDb.byId(slot.recipeId) ?: return View(a)
+        val chips = hrow(a)
+        if (slot.cookOff) chips.addView(badge(a, "🍳 Cook-off", darken(p.sun, 0.35f)), lpWrap(a).apply { marginEnd = dp(a, 6) })
+        if ("core" in r.tags) chips.addView(badge(a, "🏡 Our staple", darken(p.rose, 0.1f)))
         val people = Store.people
         val card = Card(a, padDp = 14f)
         val row = hrow(a)
@@ -127,6 +140,7 @@ object PlanScreen {
             else { Store.updateSlot(n); Store.rebuildGroceries(Dates.weekStart(Dates.today(), Store.settings.weekStartsOn)) }
         }
         row.addView(swap)
+        if (chips.childCount > 0) card.addView(chips, lpMatch(0, a).apply { bottomMargin = dp(a, 8) })
         card.addView(row)
         card.pressable(0.98f) { showRecipe(a, r, slot) }
         return card
@@ -164,7 +178,7 @@ object PlanScreen {
                 box.addView(text(a, TextStyle.BODY_STRONG, p.ink, "Gentler for ${pr.name}'s gut"))
                 gut.forEach { (from, to) -> box.addView(text(a, TextStyle.BODY, p.inkSoft, "$from → $to"), lpMatch(2, a)) }
                 if (gut.isEmpty()) box.addView(text(a, TextStyle.BODY, p.inkSoft, "Watch: " + c.joinToString()), lpMatch(2, a))
-                box.addView(text(a, TextStyle.CAPTION, p.inkSoft, "General low-FODMAP guidance, not medical advice. Follow her doctor or dietitian."), lpMatch(6, a))
+                box.addView(text(a, TextStyle.CAPTION, p.inkSoft, "General low-FODMAP guidance, not medical advice. Follow their doctor or dietitian."), lpMatch(6, a))
                 col.add(box, 10)
             }
         }

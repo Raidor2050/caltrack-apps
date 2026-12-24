@@ -425,7 +425,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         val autoTotal = tray.sumOf { it.est.priceBdt }.coerceAtLeast(1)
         who.forEach { pid ->
             tray.forEach { t ->
-                val price = if (!boughtOut) 0 else if (typedPrice >= 0) (typedPrice * t.est.priceBdt.toFloat() / autoTotal / who.size).roundToInt() else t.est.priceBdt
+                val price = if (!boughtOut) 0 else if (typedPrice >= 0) (typedPrice * t.est.priceBdt.toFloat() / autoTotal / maxOf(1, who.size)).roundToInt() else t.est.priceBdt
                 Store.addLog(LogEntry(personId = pid, timeMillis = time, meal = meal, foodId = t.foodId, name = t.name, emoji = t.emoji,
                     grams = t.est.grams, kcal = t.est.kcal, kcalLow = t.est.low, kcalHigh = t.est.high, protein = t.est.protein,
                     carbs = t.est.carbs, fat = t.est.fat, fiber = t.est.fiber, priceBdt = price, photoPaths = photos.toList(),

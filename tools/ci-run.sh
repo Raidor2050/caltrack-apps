@@ -43,7 +43,9 @@ done
 OUTD=${OUTD:-/tmp/ci-artifacts/$RUN}; mkdir -p "$OUTD"
 gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[] | "\(.name): \(.conclusion)  (job \(.id))"' | tee "$OUTD/jobs.txt"
 for id in $(gh api "repos/$REPO/actions/runs/$RUN/jobs" --jq '.jobs[].id'); do gh api "repos/$REPO/actions/jobs/$id/logs" > "$OUTD/job-$id.log" 2>/dev/null || true; done
-gh run download "$RUN" -R $REPO -D "$OUTD" 2>/dev/null || echo "(no artifacts)"
+gh run download "$RUN" -R $REPO -D "$OUTD" 2>/dev/null || echo "(artifact download not reachable; using branch ci-results)"
+if (cd "$CI" && retry git fetch -q origin ci-results 2>/dev/null); then
+  (cd "$CI" && git archive FETCH_HEAD "$RUN" 2>/dev/null | tar xf - -C "$OUTD" 2>/dev/null) && echo "results: $OUTD/$RUN"; fi
 echo "== artifacts in $OUTD"; ls "$OUTD"
-for c in "$OUTD"/*/crashes.txt; do [ -s "$c" ] && { echo "== $c"; head -60 "$c"; }; done
+for c in "$OUTD"/*/crashes.txt "$OUTD"/*/*/crashes.txt; do [ -s "$c" ] && { echo "== $c"; head -60 "$c"; }; done
 grep -h "FAIL:" "$OUTD"/job-*.log 2>/dev/null | sed 's/^.*FAIL:/FAIL:/' | sort -u || true

@@ -62,7 +62,7 @@ object WaterScreen {
             val today = Dates.today()
             val goal = Nutrition.waterGoalMl(pr)
             val drunk = Store.totalsFor(pr.id, today).waterMl
-            val lvl = (drunk / goal.toFloat()).coerceIn(0f, 1f)
+            val lvl = frac(drunk.toFloat(), goal.toFloat()).coerceIn(0f, 1f)
             glass.setLevel(lvl); pip.waterLevel = lvl
             pip.setMood(if (lvl >= 1f) Mood.PROUD else Mood.THIRSTY.takeIf { behindBy(pr, drunk) > 300 } ?: Mood.HAPPY)
             amount.setValue(drunk)
@@ -98,9 +98,9 @@ object WaterScreen {
             }), lpMatch(10, a))
 
             next.clear()
-            Coach.suggestions(pr).take(5).forEach { sg ->
-                val accent = when (sg.kind) { "water" -> p.sky; "food" -> p.coral; "move" -> p.plum; else -> p.sun }
-                val trailing = if (sg.kind == "water") IconButton(a, IconKind.PLUS, "Add ${sg.ml ?: 250} ml", p.bg, p.sky, 40f).apply {
+            (guard("coach") { Coach.suggestions(pr) } ?: emptyList()).take(5).forEach { sg ->
+                val accent = TodayScreen.suggestionAccent(a, sg.kind)
+                val trailing = if ((sg.kind == "water" || sg.kind == "fast") && pr.id == com.raiyan.caltrack.Flavor.ME) IconButton(a, IconKind.PLUS, "Add ${sg.ml ?: 250} ml", p.bg, p.sky, 40f).apply {
                     onClick = { Store.addWater(pr.id, sg.ml ?: 250); pip.drink() } } else null
                 val card = Card(a, padDp = 12f)
                 card.addView(listRow(a, sg.emoji, sg.title, "${sg.whenLabel} · ${sg.detail}", accent, trailing))

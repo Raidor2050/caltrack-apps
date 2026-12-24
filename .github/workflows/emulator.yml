@@ -3,6 +3,8 @@ on:
   push:
     branches: [ci-tests]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   # Reproduces the reported 1.2.1 bug with the APKs that are published in docs/.
   repro-121:
@@ -23,6 +25,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           script: OUT=emu-out bash tools/emulator-test.sh repro121
+      - name: Publish results to branch ci-results
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tools/ci-publish-results.sh repro-121
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -56,6 +63,11 @@ jobs:
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
           script: OUT=emu-out bash tools/emulator-test.sh full
+      - name: Publish results to branch ci-results
+        if: always()
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash tools/ci-publish-results.sh emulator-full
       - uses: actions/upload-artifact@v4
         if: always()
         with:
