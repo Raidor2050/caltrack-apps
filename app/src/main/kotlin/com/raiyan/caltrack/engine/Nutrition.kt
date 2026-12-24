@@ -45,6 +45,20 @@ object Nutrition {
     )
     fun mealShare(m: MealType): Float = mealShare[m] ?: 0.25f
 
+    /**
+     * [p]'s share of the day for meal [m]: the usual shares, or with intermittent fasting only the meals that fit the
+     * eating window, scaled up so they still add to the whole day (0 for a meal outside the window).
+     */
+    fun mealShare(p: Person, m: MealType): Float {
+        val eaten = Fasting.meals(p)
+        if (m !in eaten) return 0f
+        val sum = eaten.sumOf { mealShare(it).toDouble() }.toFloat()
+        return if (sum <= 0f) 0f else mealShare(m) / sum
+    }
+
+    /** Meals [p] eats (all four unless fasting leaves some outside the window). */
+    fun meals(p: Person): List<MealType> = Fasting.meals(p)
+
     const val KCAL_PER_KG_FAT = 7700.0
 
     /** Mifflin-St Jeor. "unspecified" averages the male (+5) and female (−161) constants. */
@@ -86,7 +100,7 @@ object Nutrition {
         return Macros(k, prot, carbs, fat, fiberTargetG(p))
     }
 
-    fun mealKcal(p: Person, m: MealType): Int = (targetKcal(p) * mealShare(m)).roundToInt()
+    fun mealKcal(p: Person, m: MealType): Int = (targetKcal(p) * mealShare(p, m)).roundToInt()
 
     fun bmi(p: Person): Float {
         val m = p.heightCm / 100f

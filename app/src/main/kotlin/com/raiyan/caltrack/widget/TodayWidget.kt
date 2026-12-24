@@ -21,25 +21,26 @@ class TodayWidget : AppWidgetProvider() {
     override fun onUpdate(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
         // Refresh the numbers (also rolls the day over), then draw.
         runCatching { Store.init(ctx.applicationContext); Store.refreshWidget() }
-        render(ctx, mgr, ids)
+        runCatching { render(ctx, mgr, ids) }
     }
 
     override fun onReceive(ctx: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_WATER -> {
+            ACTION_WATER -> runCatching {
                 Store.init(ctx.applicationContext)
-                Store.addWater(Store.settings.activePersonId, 250)
+                // Always this phone's own person: the partner's water comes from their own phone by sync.
+                Store.addWater(com.raiyan.caltrack.Flavor.ME, 250)
                 Store.flushNow()
                 renderAll(ctx)
             }
-            ACTION_SWITCH -> {
+            ACTION_SWITCH -> runCatching {
                 Store.init(ctx.applicationContext)
                 val other = Store.partnerOf(Store.settings.activePersonId)
                 if (other != null) Store.setActivePerson(other.id)
                 Store.flushNow()
                 renderAll(ctx)
             }
-            "com.raiyan.caltrack.WIDGET_REFRESH" -> renderAll(ctx)
+            "com.raiyan.caltrack.WIDGET_REFRESH" -> runCatching { renderAll(ctx) }
             else -> super.onReceive(ctx, intent)
         }
     }
@@ -83,6 +84,15 @@ class TodayWidget : AppWidgetProvider() {
             val pName = sp.getString("${pid}_name", "") ?: ""
             val pK = if (fresh) sp.getInt("${pid}_kcal", 0) else 0
             val pW = if (fresh) sp.getInt("${pid}_water", 0) else 0
+            val fastUntil = sp.getLong("${id}_fast_until", 0L)
+            val fasting = fastUntil > System.currentTimeMillis()
+            val fastLabel = if (!fasting) "" else runCatching {
+                val z = java.time.Instant.ofEpochMilli(fastUntil).atZone(java.time.ZoneId.systemDefault())
+                val h = z.hour; val m = z.minute
+                val use24 = sp.getBoolean("use24h", false)
+                val clock = if (use24) "%02d:%02d".format(h, m) else ((if (h % 12 == 0) 12 else h % 12).toString() + (if (m == 0) "" else ":%02d".format(m)) + if (h < 12) " AM" else " PM")
+                "⏳ Fasting · ends $clock"
+            }.getOrDefault("⏳ Fasting")
             val synced = ctx.getSharedPreferences("caltrack_sync", Context.MODE_PRIVATE).getLong("partnerAt", 0L) > 0
 
             for (wid in ids) {
@@ -92,7 +102,7 @@ class TodayWidget : AppWidgetProvider() {
                 v.setProgressBar(R.id.w_kcal_bar, 1000, (kcal * 1000 / target).coerceIn(0, 1000), false)
                 v.setTextViewText(R.id.w_water, "💧 ${nf.format(water)} / ${nf.format(waterGoal)} ml")
                 v.setProgressBar(R.id.w_water_bar, 1000, (water * 1000 / waterGoal).coerceIn(0, 1000), false)
-                v.setTextViewText(R.id.w_next, if (next.isBlank()) "Open CalTrack to start your day" else "$emoji $next" + if (nextWhen.isNotBlank()) " · $nextWhen" else "")
+                v.setTextViewText(R.id.w_next, if (fasting) fastLabel else if (next.isBlank()) "Open CalTrack to start your day" else "$emoji $next" + if (nextWhen.isNotBlank()) " · $nextWhen" else "")
                 v.setOnClickPendingIntent(R.id.w_add_water, self(ctx, ACTION_WATER, 1))
                 v.setTextViewText(R.id.w_switch, "$pName ${nf.format(pK)} kcal · ${String.format(java.util.Locale.US, "%.1f", pW / 1000f)} L")
                 v.setViewVisibility(R.id.w_switch, if (synced && pName.isNotBlank()) android.view.View.VISIBLE else android.view.View.GONE)

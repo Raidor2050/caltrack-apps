@@ -42,6 +42,33 @@ class PhotoProvider : ContentProvider() {
         fun newFile(ctx: Context): File = File(dir(ctx), "meal_${System.currentTimeMillis()}.jpg")
         fun uriFor(ctx: Context, f: File): Uri = Uri.parse("content://${ctx.packageName}.photos/${f.name}")
 
+        /**
+         * Shrinks a freshly taken / picked photo in place to at most [maxPx] on the long side, upright, JPEG 85.
+         * Run off the main thread. Keeps the original if anything goes wrong.
+         */
+        fun downsampleInPlace(path: String, maxPx: Int = 1280): Boolean = runCatching {
+            val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, o)
+            if (o.outWidth <= 0 || o.outHeight <= 0) return false
+            val rot = when (ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> 90f; ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                ExifInterface.ORIENTATION_ROTATE_270 -> 270f; else -> 0f }
+            val long = maxOf(o.outWidth, o.outHeight)
+            if (long <= maxPx && rot == 0f) return true
+            var s = 1
+            while (long / (s * 2) >= maxPx) s *= 2
+            var bmp = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = s }) ?: return false
+            val k = maxPx.toFloat() / maxOf(bmp.width, bmp.height)
+            val m = Matrix()
+            if (k < 1f) m.postScale(k, k)
+            if (rot != 0f) m.postRotate(rot)
+            if (!m.isIdentity) bmp = Bitmap.createBitmap(bmp, 0, 0, bmp.width, bmp.height, m, true)
+            val tmp = File("$path.tmp")
+            tmp.outputStream().use { bmp.compress(Bitmap.CompressFormat.JPEG, 85, it) }
+            bmp.recycle()
+            tmp.renameTo(File(path))
+        }.getOrDefault(false)
+
         /** Decodes a small, upright thumbnail for display. */
         fun thumb(path: String, maxPx: Int): Bitmap? = runCatching {
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }

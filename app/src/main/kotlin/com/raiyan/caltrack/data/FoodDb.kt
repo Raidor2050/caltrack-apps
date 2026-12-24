@@ -318,7 +318,30 @@ object FoodDb {
         f("chicken_pizza_full", "Pizza, medium (8\")", FAST_FOOD, "4 slices (440 g)", 440, 1170, 48.0, 136.0, 48.0, 8.0, 650, "🍕", "chicken dairy gluten", "pizza,whole pizza,cheese")
     )
 
-    val foods: List<Food> = grains + curriesDal + fish + meat + eggDairyVeg + fruitNuts + snacks + sweets + drinks + fastFood
+    // ---------- The household's staples & favourite dishes (match the "core" recipes) ----------
+    private val core = listOf(
+        f("lal_atta_ruti", "Lal atta ruti (brown atta)", BREAD, "1 piece (40 g)", 40, 105, 3.8, 21.0, 0.7, 3.5, 5, "🫓", "vegan vegetarian gluten high_fiber", "ruti,roti,chapati,lal atta,brown atta,whole wheat,ata roti"),
+        f("egg_brown_toast", "Egg on brown toast", BREAKFAST, "1 slice + 1 egg (80 g)", 80, 150, 9.5, 12.5, 6.5, 2.0, 22, "🍳", "vegetarian egg gluten high_protein", "egg toast,toast,egg,brown bread"),
+        f("greek_yogurt_bowl", "Greek yogurt bowl with fruit & basil seeds", BREAKFAST, "1 bowl (250 g)", 250, 260, 17.0, 30.0, 8.0, 5.0, 150, "🥣", "vegetarian dairy nuts high_protein", "yogurt,greek yogurt,fruit bowl,basil seed,sabja,parfait"),
+        f("tuna_salad_bread", "Tuna salad on brown bread", FISH, "2 slices + tuna (220 g)", 220, 395, 41.0, 31.0, 9.0, 5.5, 300, "🥪", "fish dairy gluten high_protein", "tuna,sandwich,tuna salad,brown bread,toast"),
+        f("chicken_veg_plate", "Grilled chicken with vegetables", MEAT, "1 plate (350 g)", 350, 375, 47.0, 15.0, 12.0, 5.0, 120, "🍗", "chicken high_protein", "chicken,grilled chicken,vegetables,chicken and veg"),
+        f("ruti_chicken_veg", "2 lal atta ruti with chicken & veg curry", CURRY, "1 plate (400 g)", 400, 585, 41.0, 68.0, 16.0, 12.0, 85, "🫓", "chicken gluten high_protein high_fiber", "ruti,roti,chicken curry,vegetables,chapati"),
+        f("thai_papaya_salad", "Thai papaya salad (som tam)", VEG, "1 plate (200 g)", 200, 165, 6.0, 24.0, 6.0, 6.0, 70, "🥗", "fish nuts spicy low_cal high_fiber", "som tam,papaya salad,thai salad,green papaya,salad"),
+        f("salsa_salad", "Salsa salad", VEG, "1 bowl (200 g)", 200, 140, 4.0, 20.0, 5.5, 4.5, 55, "🍅", "vegan vegetarian low_cal high_fiber", "salsa,salad,tomato,corn"),
+        f("coleslaw_yogurt", "Healthy coleslaw", VEG, "1 bowl (200 g)", 200, 110, 6.5, 16.0, 2.0, 5.0, 60, "🥬", "vegetarian dairy low_cal high_fiber", "coleslaw,slaw,cabbage,salad"),
+        f("cheese_omelette", "Cheese omelette", EGG_DAIRY, "2 eggs + 20 g cheese (140 g)", 140, 270, 18.0, 2.0, 21.0, 0.3, 60, "🧀", "vegetarian egg dairy high_protein", "omelette,omelet,cheese omelette,egg,cheese"),
+        f("scrambled_eggs", "Scrambled eggs", EGG_DAIRY, "2 eggs (120 g)", 120, 185, 13.0, 1.5, 14.0, 0.0, 33, "🍳", "vegetarian egg dairy high_protein", "scrambled eggs,scrambled egg,egg,scramble"),
+        f("devilled_eggs", "Devilled eggs", EGG_DAIRY, "4 halves (2 eggs, 110 g)", 110, 160, 14.0, 2.0, 10.0, 0.2, 45, "🥚", "vegetarian egg dairy high_protein low_cal", "devilled eggs,deviled eggs,stuffed eggs,egg"),
+        f("chicken_dumplings", "Steamed chicken dumplings (home-made)", SNACK, "10 pieces (250 g)", 250, 470, 36.0, 50.0, 13.0, 3.0, 90, "🥟", "chicken gluten soy high_protein", "dumpling,dumplings,momo,dimsum,steamed"),
+        f("japanese_curry", "Japanese chicken curry with rice", CURRY, "1 plate (450 g)", 450, 630, 38.0, 85.0, 16.0, 7.0, 120, "🍛", "chicken gluten soy", "japanese curry,curry rice,kare,chicken curry,curry"),
+        f("miso_soup", "Miso soup with tofu", VEG, "1 bowl (300 ml)", 300, 95, 9.0, 4.0, 4.5, 1.0, 95, "🍜", "vegan vegetarian soy low_cal", "miso,miso soup,soup,tofu,japanese"),
+        f("palak_paneer", "Palak paneer (lighter)", CURRY, "1 bowl (220 g)", 220, 330, 18.0, 12.0, 24.0, 5.0, 80, "🥬", "vegetarian dairy high_protein", "palak paneer,saag paneer,spinach,paneer,palong"),
+        f("tandoori_combo", "Tandoori chicken, salsa & 2 ruti", MEAT, "1 plate (450 g)", 450, 640, 56.0, 66.0, 15.0, 11.0, 120, "🍽️", "chicken dairy gluten spicy high_protein high_fiber", "tandoori,chicken,ruti,salsa,combo"),
+        f("psyllium_water", "Isabgol (psyllium husk) in water", DRINK, "1 tsp in a 250 ml glass", 255, 18, 0.1, 4.5, 0.0, 3.5, 4, "🥛", "vegan vegetarian high_fiber low_cal", "isabgol,isabgul,psyllium,bhushi,husk,fibre"),
+        f("basil_seed_water", "Basil-seed (sabja) water", DRINK, "1 tsp soaked in a 250 ml glass", 255, 18, 0.6, 2.4, 1.0, 1.6, 4, "🌱", "vegan vegetarian high_fiber low_cal", "basil seed,basil seeds,sabja,tokma,falooda seed")
+    )
+
+    val foods: List<Food> = grains + curriesDal + fish + meat + eggDairyVeg + fruitNuts + snacks + sweets + drinks + fastFood + core
 
     private val index: Map<String, Food> by lazy { foods.associateBy { it.id } }
 

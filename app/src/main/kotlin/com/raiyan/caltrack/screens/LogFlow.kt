@@ -110,6 +110,10 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
     private val aiCard = Card.tinted(a, p.plum, 0.10f)
     private val saveBtn = PrimaryButton(a, "Save meal", IconKind.CHECK, p.coral)
     private val priceField = field(a, "Price", number = true)
+    // Search state (declared before init: init renders the first results).
+    private val hitCache = HashMap<String, List<Hit>>()
+    private var searchGen = 0
+    private val searchRun = Runnable { startSearch() }
 
     init {
         val s = scaffold(a, "Log a meal", "Pick what's on the plate, then set the portion", back = true)
@@ -174,7 +178,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         search.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, st: Int, c: Int, a: Int) {}
             override fun onTextChanged(s: CharSequence?, st: Int, b: Int, c: Int) {}
-            override fun afterTextChanged(e: Editable?) { renderResults() }
+            override fun afterTextChanged(e: Editable?) { renderResults(debounce = true) }
         })
         renderTray(); renderResults()
     }
@@ -191,7 +195,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
                 outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                 contentDescription = "Meal photo ${i + 1}"
             }
-            Thread { val b: Bitmap? = PhotoProvider.thumb(path, 300); iv.post { iv.setImageBitmap(b) } }.start()
+            Bg.thumbInto(iv, path, 300)
             iv.pressable(0.95f) { confirmRemovePhoto(i) }
             photoRow.addView(iv, LinearLayout.LayoutParams(size, size).apply { marginEnd = dp(a, 10) })
             iv.popIn(i * 40L)
@@ -265,52 +269,99 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
     }
 
     // ---------- search ----------
-    private fun ranked(): List<Food> {
-        val q = search.text.toString().trim().lowercase()
-        val person = Store.person(com.raiyan.caltrack.Flavor.ME)
-        val recentIds = Store.recentFoods(person.id, 20).mapNotNull { it.foodId }
-        val mealWords = when (meal) {
-            MealType.BREAKFAST -> listOf("breakfast", "egg", "bread", "tea", "oats", "paratha", "ruti")
-            MealType.SNACK -> listOf("snack", "fruit", "tea", "biscuit", "nuts")
-            else -> listOf("rice", "curry", "dal", "fish", "chicken", "vegetable")
+    /** One result row, worked out off the main thread. */
+    private class Hit(val food: Food, val warn: Boolean, val caption: String)
+
+    private companion object {
+        val SPACES = Regex("\\s+")
+
+        /** Pure ranking over the (immutable) food database; safe on any thread. [person] is a copy. */
+        fun ranked(q: String, category: FoodCategory?, meal: MealType, person: Person, recentIds: List<String>): List<Food> {
+            val mealWords = when (meal) {
+                MealType.BREAKFAST -> listOf("breakfast", "egg", "bread", "tea", "oats", "paratha", "ruti")
+                MealType.SNACK -> listOf("snack", "fruit", "tea", "biscuit", "nuts")
+                else -> listOf("rice", "curry", "dal", "fish", "chicken", "vegetable")
+            }
+            var list = FoodDb.foods.asSequence()
+            category?.let { cat -> list = list.filter { it.category == cat } }
+            if (q.isNotEmpty()) {
+                val words = q.split(SPACES)
+                return list.filter { f -> val t = lowerText(f); words.all { t.contains(it) } }
+                    .sortedBy { f -> if (f.name.lowercase().startsWith(q)) 0 else 1 }.take(40).toList()
+            }
+            return list.map { f ->
+                var s = 0.0
+                val idx = recentIds.indexOf(f.id); if (idx >= 0) s += 6.0 - idx * 0.2
+                val t = lowerText(f)
+                if (mealWords.any { t.contains(it) } || f.category == FoodCategory.BREAKFAST && meal == MealType.BREAKFAST) s += 2.0
+                s += Diet.likeHitsCached("f:" + f.id, t, person) * 1.5
+                if (!Diet.fitsFood(f, person)) s -= 10.0
+                f to s
+            }.sortedByDescending { it.second }.map { it.first }.take(if (category == null) 24 else 60).toList()
         }
-        var list = FoodDb.foods.asSequence()
-        category?.let { cat -> list = list.filter { it.category == cat } }
-        if (q.isNotEmpty()) {
-            val words = q.split(Regex("\\s+"))
-            return list.filter { f -> val t = Diet.foodText(f).lowercase(); words.all { t.contains(it) } }
-                .sortedBy { f -> if (f.name.lowercase().startsWith(q)) 0 else 1 }.take(40).toList()
-        }
-        return list.map { f ->
-            var s = 0.0
-            val idx = recentIds.indexOf(f.id); if (idx >= 0) s += 6.0 - idx * 0.2
-            val t = Diet.foodText(f).lowercase()
-            if (mealWords.any { t.contains(it) } || f.category == FoodCategory.BREAKFAST && meal == MealType.BREAKFAST) s += 2.0
-            s += Diet.likeHits(t, person) * 1.5
-            if (Diet.dislikeHit(t, person) || !Diet.fitsFood(f, person)) s -= 10.0
-            f to s
-        }.sortedByDescending { it.second }.map { it.first }.take(if (category == null) 24 else 60).toList()
+
+        private val lower = java.util.concurrent.ConcurrentHashMap<String, String>()
+        private fun lowerText(f: Food): String = lower.getOrPut(f.id) { Diet.foodText(f).lowercase() }
     }
 
-    private fun renderResults() {
+    private fun searchKey() = search.text.toString().trim().lowercase() + "|" + category + "|" + meal
+
+    /** Shows cached results at once, otherwise ranks in the background (typing is debounced ~120 ms). */
+    private fun renderResults(debounce: Boolean = false) {
+        removeCallbacks(searchRun)
+        val cached = hitCache[searchKey()]
+        if (cached != null) { searchGen++; showResults(cached); return }
+        if (debounce) postDelayed(searchRun, 120L) else startSearch()
+    }
+
+    private fun startSearch() {
+        val key = searchKey()
+        val q = search.text.toString().trim().lowercase()
+        val cat = category; val m = meal
+        val person = Store.person(com.raiyan.caltrack.Flavor.ME).copy()
+        val recentIds = Store.recentFoods(person.id, 20).mapNotNull { it.foodId }
+        val gen = ++searchGen
+        Bg.run(this, {
+            ranked(q, cat, m, person, recentIds).map { f ->
+                val warn = !Diet.fitsFood(f, person)
+                val cautions = Diet.cautions(f, person)
+                Hit(f, warn, "${f.portion} · ${f.kcal} kcal" + when {
+                    warn -> " · doesn't suit your diet"
+                    cautions.isNotEmpty() -> " · go easy: " + cautions.take(2).joinToString()
+                    else -> ""
+                })
+            }
+        }) { hits ->
+            if (hitCache.size > 60) hitCache.clear()
+            hitCache[key] = hits
+            if (gen == searchGen) showResults(hits)
+        }
+    }
+
+    private var shown: List<Hit>? = null
+    private var rowsGen = 0
+
+    /** Rows are built a few per frame (the first screenful at once), so typing never stalls on a long list. */
+    private fun showResults(list: List<Hit>) {
+        if (list === shown) return
+        shown = list
+        val gen = ++rowsGen
         results.clear()
-        val list = ranked()
         if (list.isEmpty()) {
             results.add(text(a, TextStyle.BODY, p.inkSoft, "No match. Try another word, or use \"Or just a number\" from the + button."), 8)
             return
         }
-        val person = Store.person(com.raiyan.caltrack.Flavor.ME)
-        list.forEach { f ->
-            val warn = !Diet.fitsFood(f, person)
-            val cautions = Diet.cautions(f, person)
-            val cap = "${f.portion} · ${f.kcal} kcal" + when {
-                warn -> " · doesn't suit your diet"
-                cautions.isNotEmpty() -> " · go easy: " + cautions.take(2).joinToString()
-                else -> ""
+        fun addRows(from: Int, n: Int) {
+            if (gen != rowsGen) return
+            val end = minOf(list.size, from + n)
+            for (i in from until end) {
+                val h = list[i]; val f = h.food
+                results.add(listRow(a, f.emoji, f.name, h.caption, if (h.warn) p.inkSoft else p.coral,
+                    trailing = IconView(a, IconKind.PLUS, p.coral).apply { layoutParams = LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)) }) { choosePortion(f) })
             }
-            results.add(listRow(a, f.emoji, f.name, cap, if (warn) p.inkSoft else p.coral,
-                trailing = IconView(a, IconKind.PLUS, p.coral).apply { layoutParams = LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)) }) { choosePortion(f) })
+            if (end < list.size) results.postOnAnimation { addRows(end, 8) }
         }
+        addRows(0, 10)
     }
 
     // ---------- portion ----------
@@ -425,7 +476,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         val autoTotal = tray.sumOf { it.est.priceBdt }.coerceAtLeast(1)
         who.forEach { pid ->
             tray.forEach { t ->
-                val price = if (!boughtOut) 0 else if (typedPrice >= 0) (typedPrice * t.est.priceBdt.toFloat() / autoTotal / who.size).roundToInt() else t.est.priceBdt
+                val price = if (!boughtOut) 0 else if (typedPrice >= 0) (typedPrice * t.est.priceBdt.toFloat() / autoTotal / maxOf(1, who.size)).roundToInt() else t.est.priceBdt
                 Store.addLog(LogEntry(personId = pid, timeMillis = time, meal = meal, foodId = t.foodId, name = t.name, emoji = t.emoji,
                     grams = t.est.grams, kcal = t.est.kcal, kcalLow = t.est.low, kcalHigh = t.est.high, protein = t.est.protein,
                     carbs = t.est.carbs, fat = t.est.fat, fiber = t.est.fiber, priceBdt = price, photoPaths = photos.toList(),

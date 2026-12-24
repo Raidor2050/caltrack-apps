@@ -148,9 +148,12 @@ fun <T : View> T.pressable(scaleTo: Float = 0.94f, haptic: Boolean = true, onCli
     isClickable = true
     if (onClick != null) setOnClickListener { onClick(it) }
     val self = this
+    // Press = squash (a touch flatter than wide); the bouncy release overshoots into a small stretch
+    // and settles. Only transform/alpha change, so no layout pass and the view's layer is reused.
     val spring = Spring(1100f, 0.8f) { p ->
-        val s = 1f - (1f - scaleTo) * p
-        self.scaleX = s; self.scaleY = s
+        val d = (1f - scaleTo) * p
+        self.scaleX = 1f - d * 0.85f
+        self.scaleY = 1f - d * 1.15f
         self.alpha = (1f - 0.1f * p).coerceIn(0f, 1f)
     }
     val slop = ViewConfiguration.get(context).scaledTouchSlop.toFloat()
@@ -195,9 +198,11 @@ fun View.popIn(delayMs: Long = 0L, riseDp: Float = 14f) {
     val rise = dpf(context, riseDp)
     alpha = 0f; scaleX = 0.85f; scaleY = 0.85f; translationY = rise
     val self = this
+    // Rises on a slight stretch, lands with a soft squash as the spring overshoots (follow-through).
     val sp = Spring(420f, 0.58f) { p ->
         val s = 0.85f + 0.15f * p
-        self.scaleX = s; self.scaleY = s
+        val stretch = (1f - p) * 0.06f
+        self.scaleX = s - stretch * 0.5f; self.scaleY = s + stretch
         self.alpha = (p * 1.6f).coerceIn(0f, 1f)
         self.translationY = rise * (1f - p)
     }

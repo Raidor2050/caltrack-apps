@@ -14,8 +14,8 @@ import kotlin.math.roundToInt
 
 /**
  * All app state in memory, persisted as one JSON file (filesDir/caltrack.json).
- * Mutate on the main thread only; each change notifies listeners synchronously, then (debounced ~250 ms)
- * writes a JSON snapshot on a background executor, refreshes the widget prefs and broadcasts WIDGET_REFRESH.
+ * Mutate on the main thread only; each change notifies listeners synchronously (screens coalesce to one refresh per
+ * frame, see bindStore), then (debounced ~400 ms) writes a JSON snapshot on a background executor, refreshes the widget prefs and broadcasts WIDGET_REFRESH.
  * Before init() it works purely in memory (handy for JVM tests).
  */
 object Store {
@@ -40,6 +40,11 @@ object Store {
     private val _groceries = ArrayList<GroceryItem>()
     private val _goals = ArrayList<Goal>()
     val goals: List<Goal> get() = _goals
+    private val _cookOffs = ArrayList<CookOff>()
+    val cookOffs: List<CookOff> get() = _cookOffs
+    private val _nudges = ArrayList<Nudge>()
+    /** Nudges sent and received (the newest [Nudges.KEEP]), oldest first. Use [Nudges] to read them. */
+    val nudges: List<Nudge> get() = _nudges
 
     var settings = Settings(); private set
     val people: List<Person> get() = _people
@@ -52,6 +57,8 @@ object Store {
     val groceries: List<GroceryItem> get() = _groceries
 
     val isInitialized: Boolean get() = appContext != null
+    /** The application context once [init] ran (for engine code that may run before an Activity exists). */
+    fun appContextOrNull(): Context? = appContext
 
     /** One-time: adds Raiyan's okra dislikes to profiles saved before they existed. Health conditions are only ever entered on the phone. */
     private var migratedV2 = false
@@ -71,48 +78,90 @@ object Store {
         val f = File(ctx.filesDir, FILE_NAME)
         if (f.exists()) runCatching { load(JSONObject(f.readText())) } else settings.activePersonId = com.raiyan.caltrack.Flavor.ME
         appContext = ctx
-        if (!migratedV2) { migrateV2(); migratedV2 = true; changed() }
-        settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx)
-        writeWidget()
+        if (!migratedV2) { runCatching { migrateV2() }; migratedV2 = true; changed() }
+        runCatching { settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx) }
+        // Warm the food-matching caches for every profile off the main thread (first suggestions, search, plan, widget).
+        val copies = _people.map { it.copy() }
+        Thread({ runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            copies.forEach { p -> runCatching { Diet.warm(p) } } }, "caltrack-warm").apply { isDaemon = true }.start()
+        // The widget can wait until the first frame is drawn (it runs the coach for both people).
+        main.postDelayed({ widgetWhenWarm(0) }, 1500L)
+    }
+
+    /** Writes the widget once the coach's caches are warm (MainActivity warms them in the background), max ~10 s. */
+    private fun widgetWhenWarm(tries: Int) {
+        if (tries < 8 && _people.any { !Diet.isWarm(it) }) main.postDelayed({ widgetWhenWarm(tries + 1) }, 1000L) else writeWidget()
     }
 
     fun addListener(l: () -> Unit) { if (l !in listeners) listeners.add(l) }
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
 
+    /** Bumped on every change; screens compare it to skip refreshes when nothing changed. */
+    @Volatile var version = 0L; private set
+    private var batchDepth = 0
+    private var batchDirty = false
+
+    /** Runs [block] (main thread) and notifies listeners once at the end, however many changes it makes. */
+    fun <T> batch(block: () -> T): T {
+        batchDepth++
+        try { return block() } finally {
+            batchDepth--
+            if (batchDepth == 0 && batchDirty) { batchDirty = false; changed() }
+        }
+    }
+
     /** Call after mutating any object in place. */
     fun changed() {
+        version++
+        if (batchDepth > 0) { batchDirty = true; return }
         listeners.toList().forEach { runCatching { it() } }
         if (appContext == null) return
         main.removeCallbacks(flushRunnable)
-        main.postDelayed(flushRunnable, 250)
+        main.postDelayed(flushRunnable, 400)
     }
 
-    /** Persist + widget refresh immediately (e.g. from Activity.onPause). Main thread. */
+    private val writeLock = Any()
+    private fun writeFile(ctx: Context, json: JSONObject) = synchronized(writeLock) {
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        val dir = ctx.filesDir
+        val tmp = File(dir, "$FILE_NAME.tmp")
+        tmp.outputStream().use { it.write(bytes); it.fd.sync() }
+        if (!tmp.renameTo(File(dir, FILE_NAME))) { File(dir, FILE_NAME).delete(); tmp.renameTo(File(dir, FILE_NAME)) }
+    }
+
+    /**
+     * Persist + widget refresh now (coalesced saves end here too). Main thread. The in-memory model is copied into a
+     * JSON tree here (cheap); turning it into text and writing the file happen on the store thread.
+     */
     fun flushNow() {
         val ctx = appContext ?: return
         main.removeCallbacks(flushRunnable)
-        val snapshot = toJson().toString()
-        io.execute {
-            runCatching {
-                val dir = ctx.filesDir
-                val tmp = File(dir, "$FILE_NAME.tmp")
-                tmp.outputStream().use { it.write(snapshot.toByteArray(Charsets.UTF_8)); it.fd.sync() }
-                if (!tmp.renameTo(File(dir, FILE_NAME))) { File(dir, FILE_NAME).delete(); tmp.renameTo(File(dir, FILE_NAME)) }
-            }
-        }
+        // Never let one odd value (e.g. a NaN from somewhere) crash the app: skip this write, keep the last good file.
+        val snapshot = runCatching { toJson() }.getOrNull()
+        if (snapshot != null) io.execute { runCatching { writeFile(ctx, snapshot) } }
         writeWidget()
+    }
+
+    /** Synchronous save on the calling thread (crash handler): the process may be gone before the store thread runs. */
+    fun flushBlocking() {
+        val ctx = appContext ?: return
+        runCatching { main.removeCallbacks(flushRunnable) }
+        runCatching { writeFile(ctx, toJson()) }
     }
 
     /** Rewrites the widget's SharedPreferences and pings TodayWidget. Also call on day change / boot. */
     fun refreshWidget() = writeWidget()
 
-    private fun writeWidget() {
+    private fun writeWidget() { runCatching { writeWidgetUnsafe() } }
+
+    private fun writeWidgetUnsafe() {
         val ctx = appContext ?: return
         val day = Dates.today(); val now = System.currentTimeMillis()
         val ed = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit()
         ed.putString("active", com.raiyan.caltrack.Flavor.ME).putLong("day", day).putLong("updated", now)
         ed.putString("people", _people.joinToString(",") { it.id })
         ed.putString("currency", settings.currencySymbol)
+        ed.putBoolean("use24h", settings.use24h)
         for (p in _people) {
             val t = totalsFor(p.id, day)
             val next = runCatching { Coach.suggestions(p, now).firstOrNull() }.getOrNull()
@@ -128,6 +177,8 @@ object Store {
             ed.putString("${p.id}_next", next?.title ?: "")
             ed.putString("${p.id}_next_emoji", next?.emoji ?: "")
             ed.putString("${p.id}_next_when", next?.whenLabel ?: "")
+            val fast = runCatching { Fasting.state(p, now) }.getOrNull()
+            ed.putLong("${p.id}_fast_until", if (fast != null && fast.fasting) fast.until else 0L)
         }
         ed.apply()
         runCatching { ctx.sendBroadcast(Intent(ACTION_WIDGET_REFRESH).setPackage(ctx.packageName)) }
@@ -214,6 +265,16 @@ object Store {
     /** Wipes all history (keeps profiles + settings). */
     fun clearHistory() {
         _log.clear(); _water.clear(); _workouts.clear(); _weights.clear(); _expenses.clear(); _plan.clear(); _groceries.clear()
+        _cookOffs.clear()
+        changed()
+    }
+
+    // ---------- nudges ----------
+    /** Adds nudges (by id; an existing id is replaced), keeps the newest [Nudges.KEEP]. Main thread. */
+    fun addNudges(list: List<Nudge>) {
+        for (n in list) { val i = _nudges.indexOfFirst { it.id == n.id }; if (i >= 0) _nudges[i] = n else _nudges.add(n) }
+        _nudges.sortBy { it.at }
+        while (_nudges.size > Nudges.KEEP) _nudges.removeAt(0)
         changed()
     }
 
@@ -293,8 +354,11 @@ object Store {
         .put("plan", JSONArray().also { a -> _plan.forEach { a.put(it.toJson()) } })
         .put("groceries", JSONArray().also { a -> _groceries.forEach { a.put(it.toJson()) } })
         .put("goals", JSONArray().also { a -> _goals.forEach { a.put(it.toJson()) } })
+        .put("cookOffs", JSONArray().also { a -> _cookOffs.forEach { a.put(it.toJson()) } })
+        .put("nudges", JSONArray().also { a -> _nudges.forEach { n -> runCatching { a.put(n.toJson()) } } })
 
     private fun load(o: JSONObject) {
+        version++
         migratedV2 = o.optBoolean("migratedV2", false)
         o.optJSONObject("settings")?.let { settings = Settings.fromJson(it) }
         val ppl = o.optJSONArray("people").mapObjects { Person.fromJson(it) }
@@ -307,23 +371,55 @@ object Store {
         _plan.clear(); _plan.addAll(o.optJSONArray("plan").mapObjects { PlanSlot.fromJson(it) })
         _groceries.clear(); _groceries.addAll(o.optJSONArray("groceries").mapObjects { GroceryItem.fromJson(it) })
         _goals.clear(); _goals.addAll(o.optJSONArray("goals").mapObjects { Goal.fromJson(it) }.filterNotNull())
+        _cookOffs.clear(); _cookOffs.addAll(o.optJSONArray("cookOffs").mapObjects { CookOff.fromJson(it) }.distinctBy { it.id })
+        _nudges.clear(); _nudges.addAll(o.optJSONArray("nudges").mapObjects { Nudge.fromJson(it) }.filterNotNull().distinctBy { it.id }.sortedBy { it.at }.takeLast(Nudges.KEEP))
     }
 
     // ---------- goals ----------
     fun addGoal(g: Goal) { _goals.add(g); changed() }
     fun removeGoal(id: String) { if (_goals.removeAll { it.id == id }) changed() }
 
+    // ---------- cook-offs ----------
+    fun addCookOff(c: CookOff) = upsert(_cookOffs, c) { it.id == c.id }
+    /** Insert or replace by id (one cook-off per day). */
+    fun updateCookOff(c: CookOff) = upsert(_cookOffs, c) { it.id == c.id }
+    fun removeCookOff(id: String) { if (_cookOffs.removeAll { it.id == id }) changed() }
+
+    /**
+     * Sync: the partner's own fields (dish and the rating they gave) for each day they sent, merged into the matching
+     * day's cook-off (created if missing). This phone's fields are never touched.
+     */
+    fun mergePartnerCookOffs(partnerId: String, fromDay: Long, incoming: List<CookOff>) {
+        val byDay = incoming.associateBy { it.epochDay }
+        val days = (byDay.keys + _cookOffs.filter { it.epochDay >= fromDay }.map { it.epochDay }).toSet()
+        for (day in days) {
+            val inc = byDay[day]
+            val existing = _cookOffs.firstOrNull { it.epochDay == day }
+            if (existing == null && inc == null) continue
+            val c = existing ?: CookOff(day).also { _cookOffs.add(it) }
+            val dish = inc?.dishes?.get(partnerId); val rating = inc?.ratings?.get(partnerId)
+            if (dish != null) c.dishes[partnerId] = dish else c.dishes.remove(partnerId)
+            if (rating != null) c.ratings[partnerId] = rating else c.ratings.remove(partnerId)
+            if (c.dishes.isEmpty() && c.ratings.isEmpty()) _cookOffs.remove(c)
+        }
+        _cookOffs.sortBy { it.epochDay }
+        changed()
+    }
+
     // ---------- sync: replace what the partner's phone owns ----------
-    /** Replace the partner's entries from [fromDay] on with what their phone sent. */
-    fun replacePartnerData(personId: String, fromDay: Long, log: List<LogEntry>, water: List<WaterEntry>, workouts: List<WorkoutEntry>,
-                           weights: List<WeightEntry>, profile: Person?, goals: List<Goal>, expenses: List<Expense>, expensePrefix: String) {
+    /**
+     * Replace the partner's entries from [fromDay] on with what their phone sent. A null list means their app didn't
+     * send that kind (an older version): ours is kept as it is.
+     */
+    fun replacePartnerData(personId: String, fromDay: Long, log: List<LogEntry>?, water: List<WaterEntry>?, workouts: List<WorkoutEntry>?,
+                           weights: List<WeightEntry>?, profile: Person?, goals: List<Goal>?, expenses: List<Expense>?, expensePrefix: String) {
         val from = Dates.startMillis(fromDay)
-        _log.removeAll { it.personId == personId && it.timeMillis >= from }; _log.addAll(log)
-        _water.removeAll { it.personId == personId && it.timeMillis >= from }; _water.addAll(water)
-        _workouts.removeAll { it.personId == personId && it.timeMillis >= from }; _workouts.addAll(workouts)
-        _weights.removeAll { it.personId == personId && it.timeMillis >= from }; _weights.addAll(weights)
-        _expenses.removeAll { it.id.startsWith(expensePrefix) && it.timeMillis >= from }; _expenses.addAll(expenses)
-        _goals.removeAll { it.id.startsWith("$personId:") }; _goals.addAll(goals)
+        if (log != null) { _log.removeAll { it.personId == personId && it.timeMillis >= from }; _log.addAll(log.filter { it.personId == personId && it.timeMillis >= from }) }
+        if (water != null) { _water.removeAll { it.personId == personId && it.timeMillis >= from }; _water.addAll(water.filter { it.personId == personId && it.timeMillis >= from }) }
+        if (workouts != null) { _workouts.removeAll { it.personId == personId && it.timeMillis >= from }; _workouts.addAll(workouts.filter { it.personId == personId && it.timeMillis >= from }) }
+        if (weights != null) { _weights.removeAll { it.personId == personId && it.timeMillis >= from }; _weights.addAll(weights.filter { it.personId == personId && it.timeMillis >= from }) }
+        if (expenses != null) { _expenses.removeAll { it.id.startsWith(expensePrefix) && it.timeMillis >= from }; _expenses.addAll(expenses.filter { it.id.startsWith(expensePrefix) && it.timeMillis >= from }) }
+        if (goals != null) { _goals.removeAll { it.id.startsWith("$personId:") }; _goals.addAll(goals.filter { it.id.startsWith("$personId:") }) }
         if (profile != null) {
             val i = _people.indexOfFirst { it.id == personId }
             if (i >= 0) _people[i] = profile.copy(colorIndex = _people[i].colorIndex) else _people.add(profile)

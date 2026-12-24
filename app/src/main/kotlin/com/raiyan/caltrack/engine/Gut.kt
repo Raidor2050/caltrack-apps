@@ -45,7 +45,7 @@ object Lactose {
     /** Foods whose main part is milk, yogurt, cream, chhana or soft cheese: these don't fit a lactose-intolerant person. */
     private val HEAVY_FOODS = setOf(
         "semai", "oats_milk", "chira_doi", "cornflakes_milk", "muesli_yogurt", "pasta_white_sauce", "chicken_korma",
-        "mutton_rezala", "paneer_butter", "dal_makhani", "milk_whole", "milk_lowfat", "doi_plain", "greek_yogurt",
+        "mutton_rezala", "paneer_butter", "dal_makhani", "milk_whole", "milk_lowfat", "doi_plain", "greek_yogurt", "greek_yogurt_bowl", "palak_paneer",
         "paneer", "cheese_slice", "patishapta", "roshogolla", "chomchom", "kalojam", "shondesh", "mishti_doi", "payesh",
         "suji_halua", "firni", "ice_cream", "custard", "falooda", "kulfi", "milk_tea", "cappuccino", "latte",
         "iced_coffee", "instant_coffee", "lassi", "borhani", "matha", "whey_milk", "banana_smoothie", "milkshake"
@@ -87,7 +87,7 @@ object Swaps {
             has("doi", "yogurt", "yoghurt", "curd") -> "Lactose-free yogurt (or coconut yogurt)"
             has("paneer", "chhana", "cottage") -> "Firm tofu"
             has("cream", "malai") -> "Coconut cream"
-            has("cheese") -> "Hard aged cheese (cheddar or parmesan)"
+            has("cheese") -> "Lactose-free cheese (or a little aged cheddar)"
             has("whey") -> "Whey isolate (very low lactose)"
             has("milk") -> "Lactose-free milk"
             has("butter") -> "Ghee"
@@ -124,6 +124,8 @@ object Swaps {
         "oats_milk", "cornflakes_milk" -> "the same with lactose-free milk"
         "chira_doi", "muesli_yogurt" -> "the same with lactose-free yogurt"
         "paneer", "paneer_butter" -> "firm tofu"
+        "palak_paneer" -> "palak with firm tofu instead of paneer"
+        "greek_yogurt_bowl" -> "the same bowl with lactose-free Greek yogurt"
         "ice_cream", "kulfi" -> "a fruit bowl or lactose-free ice cream"
         "whey_milk", "banana_smoothie", "milkshake" -> "the same made with lactose-free milk"
         else -> null
@@ -156,6 +158,8 @@ object Fodmap {
         Rule("beans", "Kidney, black and baked beans are high in GOS.", listOf("rajma", "kidney bean", "black bean", "baked bean", "mixed beans", "lobia")),
         Rule("soy milk", "Soy milk made from whole soybeans is high in GOS (soy-protein versions are fine).", listOf("soy milk", "soya milk")),
         Rule("cauliflower", "Cauliflower is high in mannitol (a polyol).", listOf("cauliflower", "fulkopi", "phulkopi")),
+        Rule("cabbage", "Cabbage is usually fine as a small side (about ¾ cup); bigger helpings are higher in polyols and fructans and can cause gas. A carrot-and-lettuce slaw is gentler.",
+            listOf("cabbage", "badhakopi", "bandhakopi", "coleslaw")),
         Rule("mushroom", "Mushrooms are high in mannitol (oyster mushrooms are the gentler kind).", listOf("mushroom")),
         Rule("fructose-rich fruit", "Apple, pear, mango, watermelon and stone fruit are high in fructose or polyols. Orange, papaya, pineapple, grapes or a firm banana are gentler.",
             listOf("apple", "pear", "mango", "watermelon", "tormuj", "peach", "plum", "cherry", "cherries", "nectarine", "apricot"), unless = listOf("pineapple")),
@@ -196,8 +200,8 @@ object Fodmap {
         }.map { FodmapFlag(it.label, it.reason) }
     }
 
-    private fun isWheat(text: String) = clean(text).let { t -> WHEAT.any { Diet.mentions(t, it) } }
-    private fun isLentil(text: String) = clean(text).let { t -> LENTILS.any { Diet.mentions(t, it) } && !Diet.mentions(t, "chana") }
+    internal fun isWheat(text: String) = clean(text).let { t -> WHEAT.any { Diet.mentions(t, it) } }
+    internal fun isLentil(text: String) = clean(text).let { t -> LENTILS.any { Diet.mentions(t, it) } && !Diet.mentions(t, "chana") }
 
     /** Reasons for every trigger the text mentions (no portion logic). */
     fun flags(text: String): List<String> = hits(text).map { it.reason }
@@ -233,24 +237,27 @@ object Fodmap {
         out.distinctBy { it.label }
     }
 
+    /** Flags for one ingredient line of a recipe that serves [serves], with portion logic for wheat and lentils. */
+    fun forIngredient(ing: Ingredient, serves: Int): List<FodmapFlag> {
+        val out = ArrayList<FodmapFlag>(ruleHits(ing.name))
+        val per = ing.qty / serves.coerceAtLeast(1)
+        val unit = ing.unit.lowercase()
+        if (isWheat(ing.name)) {
+            val big = when (unit) { "g" -> per > 45f; "slice", "pc", "piece", "pcs" -> per > 1f; "tbsp", "tsp" -> false; else -> true }
+            if (big) out.add(WHEAT_FLAG)
+        }
+        if (isLentil(ing.name)) {
+            val big = when (unit) { "g" -> per > 40f; "cup" -> per > 0.25f; else -> false }
+            if (big) out.add(LENTIL_FLAG)
+        }
+        return out
+    }
+
     /** Flags for one serving of [r]; with [lactoseSwapped] the lactose-free swaps are applied first. */
     fun forRecipe(r: Recipe, lactoseSwapped: Boolean = false): List<FodmapFlag> = recipeCache.getOrPut(r.id + "|" + lactoseSwapped) {
         val ings = if (lactoseSwapped) Swaps.applyLactose(r.ingredients) else r.ingredients
-        val serves = r.serves.coerceAtLeast(1).toFloat()
         val out = ArrayList<FodmapFlag>()
-        for (ing in ings) {
-            out.addAll(ruleHits(ing.name))
-            val per = ing.qty / serves
-            val unit = ing.unit.lowercase()
-            if (isWheat(ing.name)) {
-                val big = when (unit) { "g" -> per > 45f; "slice", "pc", "piece", "pcs" -> per > 1f; else -> true }
-                if (big) out.add(WHEAT_FLAG)
-            }
-            if (isLentil(ing.name)) {
-                val big = when (unit) { "g" -> per > 40f; "cup" -> per > 0.25f; else -> false }
-                if (big) out.add(LENTIL_FLAG)
-            }
-        }
+        for (ing in ings) out.addAll(forIngredient(ing, r.serves))
         if ("spicy" in r.tags) out.add(SPICY_FLAG)
         if ("fried" in r.tags) out.add(FRIED_FLAG)
         out.distinctBy { it.label }
@@ -268,6 +275,8 @@ object Fodmap {
             has("atta", "wheat", "ruti", "roti", "chapati", "paratha", "naan", "bread", "maida") -> "rice, chaler ruti, or just one ruti"
             has("pasta", "noodle", "spaghetti", "macaroni") -> "rice noodles, or a smaller portion"
             has("cauliflower", "fulkopi") -> "carrot, lau (bottle gourd) or green beans"
+            has("cabbage", "badhakopi", "bandhakopi") -> "carrot and lettuce (or just a small handful of cabbage)"
+            has("lentil", "dal", "daal", "masoor", "musur", "moong", "mung") -> "a smaller bowl (about 40 g dry lentils each), or canned, rinsed lentils"
             has("mushroom") -> "oyster mushroom, or eggplant"
             has("apple", "pear", "mango", "watermelon", "peach", "plum", "cherry") -> "a firm banana, orange, papaya or pineapple"
             has("honey") -> "a little maple syrup or sugar"

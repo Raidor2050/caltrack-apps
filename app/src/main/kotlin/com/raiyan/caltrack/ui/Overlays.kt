@@ -89,10 +89,16 @@ object Sheet {
         private val maxScrim = 1f
         private var closing = false
         private var shown = false
+        private var lastTy = Float.NaN
+        private val lagMax = dpf(act, 12f)
         private val ty = Spring(400f, 0.86f, 0.5f) { v ->
             panel.translationY = v
             val h = panel.height.coerceAtLeast(1)
             scrim.alpha = (maxScrim * (1f - v / h)).coerceIn(0f, 1f)
+            // follow-through: the content trails the panel a few px while it moves and settles as it stops
+            val d = if (lastTy.isNaN()) 0f else v - lastTy
+            lastTy = v
+            scroll.translationY = (-d * 0.3f).coerceIn(-lagMax, lagMax)
         }
         private val insetRect = Rect()
 
@@ -212,7 +218,7 @@ object Sheet {
                     MotionEvent.ACTION_DOWN -> { downY = e.rawY; dragging = true; inHeader = true; vt?.recycle(); vt = null; track(e); ty.cancel(); return true }
                     MotionEvent.ACTION_MOVE -> {
                         track(e)
-                        if (dragging) ty.snapTo(max(0f, e.rawY - downY))
+                        if (dragging) { ty.snapTo(max(0f, e.rawY - downY)); scroll.translationY = 0f; lastTy = Float.NaN }
                         return true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {

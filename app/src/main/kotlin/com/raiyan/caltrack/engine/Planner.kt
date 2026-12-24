@@ -34,7 +34,16 @@ object Diet {
         when (it) { "meat" -> MEAT; "red_meat" -> setOf("beef", "mutton", "pork"); "shellfish" -> setOf("seafood"); else -> setOf(it) }
     }.toSet()
 
-    fun tokens(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val tokCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    /** Lower-case word tokens; cached (hot in search ranking, coach suggestions and plan generation). */
+    fun tokens(text: String): List<String> {
+        tokCache[text]?.let { return it }
+        if (tokCache.size > 5000) tokCache.clear()
+        val t = text.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
+        tokCache[text] = t
+        return t
+    }
 
     /**
      * Word match: phrases by whole-word sequence (punctuation and hyphens ignored, so "ladies-finger" matches
@@ -71,10 +80,17 @@ object Diet {
         return SAME_FOOD.firstOrNull { g -> n in g }?.plus(n) ?: setOf(n)
     }
 
-    fun recipeText(r: Recipe): String =
-        (listOf(r.name) + r.ingredients.map { it.name } + r.tags).joinToString(" ")
+    fun recipeText(r: Recipe): String {
+        val k = dbKey(r) ?: return recipeTextRaw(r)
+        return textCache.getOrPut(k) { recipeTextRaw(r) }
+    }
+    private fun recipeTextRaw(r: Recipe) = (listOf(r.name) + r.ingredients.map { it.name } + r.tags).joinToString(" ")
 
-    fun foodText(f: Food): String = (listOf(f.name) + f.keywords + f.tags).joinToString(" ")
+    fun foodText(f: Food): String {
+        val k = dbKey(f) ?: return foodTextRaw(f)
+        return textCache.getOrPut(k) { foodTextRaw(f) }
+    }
+    private fun foodTextRaw(f: Food) = (listOf(f.name) + f.keywords + f.tags).joinToString(" ")
 
     private fun dietOk(diet: String, tags: Set<String>): Boolean = when (diet) {
         "vegan" -> "vegan" in tags && tags.none { it in ANIMAL || it == "egg" || it == "dairy" }
@@ -102,7 +118,50 @@ object Diet {
         p.dislikes.filter { d -> expandDislike(d).any { mentions(text, it) } }
     fun likeHits(text: String, p: Person): Int = p.likes.count { mentions(text, it) }
 
-    fun fitsRecipe(r: Recipe, p: Person): Boolean {
+    /** What fitsFood / fitsRecipe depend on. Sets are replaced (never mutated in place) when a profile changes. */
+    private data class FitKey(val diet: String, val avoid: Set<String>, val conditions: Set<String>, val dislikes: Set<String>)
+    private val fitCache = java.util.concurrent.ConcurrentHashMap<FitKey, java.util.concurrent.ConcurrentHashMap<Any, Boolean>>()
+    private val likeCache = java.util.concurrent.ConcurrentHashMap<Set<String>, java.util.concurrent.ConcurrentHashMap<String, Int>>()
+    private val textCache = java.util.concurrent.ConcurrentHashMap<Any, String>()
+
+    private inline fun memo(p: Person, key: Any, compute: () -> Boolean): Boolean {
+        if (fitCache.size > 16) fitCache.clear()
+        val m = fitCache.getOrPut(FitKey(p.diet, p.avoidTags, p.conditions, p.dislikes)) { java.util.concurrent.ConcurrentHashMap() }
+        m[key]?.let { return it }
+        val v = compute(); m[key] = v; return v
+    }
+
+    /** Database entries only (custom foods may reuse an id with other contents): those are cached by id. */
+    private fun dbKey(f: Food): Any? = if (com.raiyan.caltrack.data.FoodDb.byId(f.id) === f) "f:" + f.id else null
+    private fun dbKey(r: Recipe): Any? = if (RecipeDb.byId(r.id) === r) "r:" + r.id else null
+
+    fun fitsRecipe(r: Recipe, p: Person): Boolean { val k = dbKey(r) ?: return fitsRecipeRaw(r, p); return memo(p, k) { fitsRecipeRaw(r, p) } }
+    fun fitsFood(f: Food, p: Person): Boolean { val k = dbKey(f) ?: return fitsFoodRaw(f, p); return memo(p, k) { fitsFoodRaw(f, p) } }
+
+    /** [likeHits] for a database entry's own text ([recipeText] / [foodText]), cached. */
+    fun likeHitsCached(key: String, text: String, p: Person): Int {
+        if (p.likes.isEmpty()) return 0
+        if (likeCache.size > 16) likeCache.clear()
+        val m = likeCache.getOrPut(p.likes) { java.util.concurrent.ConcurrentHashMap() }
+        m[key]?.let { return it }
+        val v = likeHits(text, p); if (m.size < 20000) m[key] = v; return v
+    }
+
+    private val warmed = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Any, Boolean>())
+    private fun warmKey(p: Person): Any = listOf(FitKey(p.diet, p.avoidTags, p.conditions, p.dislikes), p.likes)
+
+    /** True once [warm] ran for this profile (every database entry's fit and like count is cached). */
+    fun isWarm(p: Person): Boolean = warmKey(p) in warmed
+
+    /** Fills the caches for [p] (a copy) on a background thread, so the first suggestions / search / plan are instant. */
+    fun warm(p: Person) {
+        if (isWarm(p)) return
+        for (r in RecipeDb.recipes) { fitsRecipe(r, p); likeHitsCached("r:" + r.id, recipeText(r), p) }
+        for (f in com.raiyan.caltrack.data.FoodDb.foods) { fitsFood(f, p); likeHitsCached("f:" + f.id, foodText(f), p) }
+        warmed.add(warmKey(p))
+    }
+
+    private fun fitsRecipeRaw(r: Recipe, p: Person): Boolean {
         if (!dietOk(p.diet, r.tags)) return false
         val text = recipeText(r)
         if (violates(r.tags, text, expandAvoid(p.avoidTags) + dietAvoid(p.diet))) return false
@@ -111,7 +170,7 @@ object Diet {
         return !dislikeHit(text, p)
     }
 
-    fun fitsFood(f: Food, p: Person): Boolean {
+    private fun fitsFoodRaw(f: Food, p: Person): Boolean {
         if (!dietOk(p.diet, f.tags)) return false
         val text = foodText(f)
         if (violates(f.tags, text, expandAvoid(p.avoidTags) + dietAvoid(p.diet))) return false
@@ -124,7 +183,8 @@ object Diet {
         if (!group.all { fitsRecipe(r, it) }) return false
         if (group.none { hasLactose(it) }) return true
         val swapped = swapsForGroup(r, group).joinToString(" ") { it.second }
-        return swapped.isEmpty() || group.none { dislikeHit(swapped, it) }
+        // A swap must not bring in something anyone avoids or dislikes (e.g. paneer → tofu for a soy-free person).
+        return swapped.isEmpty() || group.none { dislikeHit(swapped, it) || violates(emptySet(), swapped, expandAvoid(it.avoidTags) + dietAvoid(it.diet)) }
     }
 
     // ---------- conditions (general guidance, not medical advice) ----------
@@ -147,7 +207,7 @@ object Diet {
     fun gutSwapsFor(recipe: Recipe, person: Person): List<Pair<String, String>> {
         if (!hasIbs(person)) return emptyList()
         val ings = if (hasLactose(person)) Swaps.applyLactose(recipe.ingredients) else recipe.ingredients
-        return ings.filter { Fodmap.hits(it.name).isNotEmpty() }
+        return ings.filter { Fodmap.forIngredient(it, recipe.serves).isNotEmpty() }
             .mapNotNull { ing -> Fodmap.lowFodmapSwap(ing.name)?.let { ing.name to it } }.distinctBy { it.second }
     }
 
@@ -191,6 +251,10 @@ object Planner {
     private const val NO_REPEAT_DAYS = 3
     /** Score cost per gut trigger for a person with IBS. Set to 0 in tests to compare. */
     @JvmField var IBS_FLAG_PENALTY = 1.2
+    /** Score bonus for the household's own "core" recipes (they should make up most of each week). */
+    @JvmField var CORE_BONUS = 2.5
+
+    fun isCore(r: Recipe) = "core" in r.tags
 
     fun fits(recipe: Recipe, person: Person): Boolean = Diet.fitsRecipe(recipe, person)
 
@@ -234,13 +298,13 @@ object Planner {
      */
     fun score(
         recipe: Recipe, people: List<Person>, mealType: MealType, remainingBudget: Int,
-        slotsLeft: Int = 1, recentIds: Collection<String> = emptyList()
+        slotsLeft: Int = 1, recentIds: Collection<String> = emptyList(), preferCore: Boolean = true
     ): Double {
         if (people.isEmpty()) return 0.0
         var s = 0.0
         val text = Diet.recipeText(recipe)
         for (p in people) {
-            s += min(2, Diet.likeHits(text, p)) * 1.5
+            s += min(2, Diet.likeHitsCached("r:" + recipe.id, text, p)) * 1.5
             // Calorie fit after portion scaling; a dish that can't reach the share even at 1.5x scores lower.
             val share = Nutrition.mealKcal(p, mealType).toDouble()
             val plate = recipe.kcal * servingsFor(p, recipe, mealType)
@@ -258,6 +322,7 @@ object Planner {
         val swapped = people.any { Diet.hasLactose(it) }
         for (p in people) if (Diet.hasIbs(p)) s -= IBS_FLAG_PENALTY * Fodmap.count(recipe, swapped)
         if (swapped) s -= 0.3 * Diet.swapsForGroup(recipe, people).size   // naturally dairy-free dishes first
+        if (preferCore && isCore(recipe)) s += CORE_BONUS
         return s
     }
 
@@ -267,6 +332,9 @@ object Planner {
     /**
      * Seven days × four meals. Prefers one shared dish everyone in [people] can eat; otherwise separate slots.
      * Deterministic for a given [seed]. No recipe twice within 3 days (relaxed only if nothing else fits).
+     * "core" recipes are strongly preferred. A person who fasts gets no slot for meals outside their eating window
+     * (their day is spread over the other meals, see Nutrition.mealShare(p, meal)). On a day that is a cheat day for
+     * everyone sharing dinner, that dinner becomes a cook-off slot with any fun dish (no core preference).
      */
     fun generateWeek(
         startEpochDay: Long, people: List<Person>, weeklyBudget: Int, seed: Long = startEpochDay
@@ -280,23 +348,30 @@ object Planner {
         val meals = MealType.values()
         var slotsLeft = 7 * meals.size
 
-        fun pick(day: Long, meal: MealType, group: List<Person>): Recipe? {
-            val pool = candidates(meal, group)
+        // Candidates depend only on (meal, group): compute each once per week instead of once per slot.
+        val pools = HashMap<Pair<MealType, List<String>>, List<Recipe>>()
+        fun pick(day: Long, meal: MealType, group: List<Person>, cookOff: Boolean = false): Recipe? {
+            val pool = pools.getOrPut(meal to group.map { it.id }) { candidates(meal, group) }
             if (pool.isEmpty()) return null
             val fresh = pool.filter { r -> lastUsed[r.id]?.let { day - it >= NO_REPEAT_DAYS } ?: true }
             val usable = fresh.ifEmpty { pool.filter { lastUsed[it.id] != day } }.ifEmpty { pool }
-            return usable.maxByOrNull { score(it, group, meal, remaining, slotsLeft, history) + rnd.nextDouble() * 0.6 }
+            // Cook-off: any dish they can all eat, a little more randomness so it feels like a treat, not the usual.
+            val jitter = if (cookOff) 2.0 else 0.6
+            return usable.maxByOrNull { score(it, group, meal, remaining, slotsLeft, history, preferCore = !cookOff) + rnd.nextDouble() * jitter }
         }
 
         for (d in 0 until 7) {
             val day = startEpochDay + d
             for (meal in meals) {
-                val shared = if (people.size > 1) pick(day, meal, people) else null
+                val eaters = people.filter { Nutrition.mealShare(it, meal) > 0f }
+                if (eaters.isEmpty()) { slotsLeft--; continue }
+                val cookOff = meal == MealType.DINNER && Cheat.isSharedCheatDay(eaters, day)
+                val shared = if (eaters.size > 1) pick(day, meal, eaters, cookOff) else null
                 val chosen: List<Pair<Recipe, List<Person>>> =
-                    if (shared != null || people.size == 1) listOfNotNull((shared ?: pick(day, meal, people))?.let { it to people })
-                    else people.mapNotNull { p -> pick(day, meal, listOf(p))?.let { it to listOf(p) } }
+                    if (shared != null || eaters.size == 1) listOfNotNull((shared ?: pick(day, meal, eaters))?.let { it to eaters })
+                    else eaters.mapNotNull { p -> pick(day, meal, listOf(p))?.let { it to listOf(p) } }
                 for ((r, group) in chosen) {
-                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet())
+                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet(), cookOff = cookOff && group.size > 1)
                     out.add(slot)
                     lastUsed[r.id] = day
                     history.add(r.id)
@@ -320,7 +395,7 @@ object Planner {
         val recent = plan.map { it.recipeId }
         val ranked = candidates(slot.meal, group)
             .filter { it.id == slot.recipeId || it.id !in nearby }
-            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent) }.thenBy { it.id })
+            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent, preferCore = !slot.cookOff) }.thenBy { it.id })
         if (ranked.size < 2 && ranked.firstOrNull()?.id == slot.recipeId) return null
         if (ranked.isEmpty()) return null
         val i = ranked.indexOfFirst { it.id == slot.recipeId }

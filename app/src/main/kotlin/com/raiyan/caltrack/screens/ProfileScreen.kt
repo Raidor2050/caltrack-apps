@@ -18,10 +18,14 @@ object ProfileScreen {
 
     fun build(a: MainActivity): View {
         val p = a.pal
-        val s = scaffold(a, "Profiles & settings", "Kept on this phone, and shared with your partner only if you pair", back = true)
+        val partnerName = guard("partner name") { Store.person(com.raiyan.caltrack.Flavor.PARTNER).name } ?: "your partner"
+        val s = scaffold(a, "Profiles & settings", "Kept on this phone and synced with $partnerName", back = true)
         val c = s.col
-        syncCard(a, c)
-        Store.people.sortedBy { if (it.id == com.raiyan.caltrack.Flavor.ME) 0 else 1 }.forEach { pr -> personCard(a, c, pr) }
+        guard("connection card") { connectionCard(a, c) }
+        Store.people.toList().sortedBy { if (it.id == com.raiyan.caltrack.Flavor.ME) 0 else 1 }.forEach { pr ->
+            guard("person card") { personCard(a, c, pr) }
+            if (pr.id == com.raiyan.caltrack.Flavor.ME) guard("reminders card") { remindersCard(a, c) }
+        }
         householdCard(a, c)
         aiCard(a, c)
         updateCard(a, c)
@@ -43,10 +47,10 @@ object ProfileScreen {
         val accent = a.personColor(pr)
         c.add(sectionTitle(a, pr.name))
         val card = Card(a)
-        if (pr.id != com.raiyan.caltrack.Flavor.ME && Sync.isPaired(a))
+        if (pr.id != com.raiyan.caltrack.Flavor.ME)
             card.addView(text(a, TextStyle.CAPTION, p.coral, "${pr.name} edits this in their own app. Changes here are replaced at the next sync."), lpMatch(0, a))
         val derived = text(a, TextStyle.BODY, p.ink)
-        fun save() {
+        fun save() = guard("save person") {
             Store.updatePerson(pr)
             val bmi = Nutrition.bmi(pr)
             derived.text = "Daily target ${Nutrition.targetKcal(pr)} kcal · protein ${Nutrition.proteinTargetG(pr)} g · water ${Fmt.one(Nutrition.waterGoalMl(pr) / 1000f)} L\n" +
@@ -100,6 +104,14 @@ object ProfileScreen {
             onChanged { pr.kcalTargetOverride = it.trim().toIntOrNull()?.takeIf { v -> v in 900..5000 }; save() } }
         card.addView(labelled(a, "Calorie target override", over))
 
+        if (pr.id == com.raiyan.caltrack.Flavor.ME) fastingAndCheat(a, card, pr, accent) { save() }
+        else if (pr.fastEnabled || pr.cheatDays.isNotEmpty()) {
+            val bits = listOfNotNull(
+                Fasting.window(pr)?.let { "Eats ${Dates.clock(it.startHour * 60, Store.settings.use24h)}–${Dates.clock(it.endHour * 60, Store.settings.use24h)}" },
+                pr.cheatDays.sorted().takeIf { it.isNotEmpty() }?.joinToString(prefix = "Cheat days: ") { Cheat.dayName(it).take(3) })
+            card.addView(text(a, TextStyle.CAPTION, p.inkSoft, bits.joinToString(" · ")), lpMatch(10, a))
+        }
+
         val dbox = Card.tinted(a, accent, 0.12f)
         dbox.addView(derived)
         dbox.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Mifflin-St Jeor estimate with a gentle ~500 kcal deficit when losing. It never goes below 1,200 kcal (women) or 1,500 kcal (men); talk to a doctor before going lower."), lpMatch(6, a))
@@ -108,52 +120,168 @@ object ProfileScreen {
         c.add(card)
     }
 
-    fun syncCard(a: MainActivity, c: LinearLayout) {
+    private val dayShort = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+
+    private fun hourLabel(h: Int): String = Dates.clock(((h % 24) + 24) % 24 * 60, Store.settings.use24h)
+
+    /** Own card only: intermittent fasting window and cheat days. */
+    private fun fastingAndCheat(a: MainActivity, card: LinearLayout, pr: Person, accent: Int, save: () -> Unit) {
+        val p = a.pal
+        card.addView(text(a, TextStyle.LABEL, p.inkSoft, "FASTING & CHEAT DAYS"), lpMatch(18, a))
+        val box = vcol(a)
+        val preview = text(a, TextStyle.BODY_STRONG, p.ink)
+        val meals = text(a, TextStyle.CAPTION, p.inkSoft)
+        fun refresh() {
+            val w = Fasting.window(pr)
+            preview.text = if (w == null) "" else "⏳  " + Fasting.status(pr).ifEmpty { "Eating window set" }
+            meals.text = if (w == null) "" else "${w.hours} h eating window · ${24 - w.hours} h fast · meals: " +
+                Fasting.meals(pr).joinToString { it.label.lowercase() } + "\nGeneral guidance, not medical advice. Check with your doctor if you have a health condition."
+        }
+        card.addView(toggleRow(a, "Intermittent fasting", "Plan and remind meals only inside an eating window", pr.fastEnabled, accent) { on ->
+            pr.fastEnabled = on; save(); refresh()
+            box.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) box.popIn()
+        })
+        val hours = hrow(a)
+        hours.addView(stepper(a, "Window opens", pr.eatStartHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatStartHour = it; save(); refresh(); preview.jelly(0.4f) },
+            lpWeight().apply { marginEnd = dp(a, 8) })
+        hours.addView(stepper(a, "Window closes", pr.eatEndHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatEndHour = it; save(); refresh(); preview.jelly(0.4f) }, lpWeight())
+        box.addView(hours)
+        val pv = Card.tinted(a, accent, 0.12f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
+        pv.addView(preview); pv.addView(meals, lpMatch(4, a))
+        box.addView(pv, lpMatch(10, a))
+        val timer = text(a, TextStyle.BODY_STRONG, p.plum, "⏱️  Open the fasting timer →").apply { setPadding(0, dp(a, 12), 0, dp(a, 2)) }
+        timer.pressable(0.97f) { a.openFast() }
+        box.addView(timer)
+        box.visibility = if (pr.fastEnabled) View.VISIBLE else View.GONE
+        card.addView(box)
+        refresh()
+
+        val chips = ChipFlow(a, multi = true, accent = p.sun)
+        chips.setItems(dayShort, pr.cheatDays.filter { it in 1..7 }.map { it - 1 }.toSet())
+        val cheatCap = text(a, TextStyle.CAPTION, p.inkSoft)
+        fun cheatText() {
+            val partner = Store.partnerOf(pr.id)
+            val shared = pr.cheatDays.filter { d -> partner != null && d in partner.cheatDays }.sorted()
+            cheatCap.text = when {
+                pr.cheatDays.isEmpty() -> "Pick a day to relax. Calorie and protein goals skip it."
+                shared.isNotEmpty() -> "🍳 Shared with ${partner?.name}: ${shared.joinToString { Cheat.dayName(it) }}. That's a cook-off day!"
+                else -> "Calorie and protein goals skip these days. Pick the same day as ${partner?.name ?: "your partner"} for a cook-off."
+            }
+        }
+        chips.onChange = { sel -> pr.cheatDays = sel.map { it + 1 }.filter { it in 1..7 }.toSet(); save(); cheatText() }
+        card.addView(labelled(a, "Cheat days 🎉", chips))
+        card.addView(cheatCap, lpMatch(4, a))
+        cheatText()
+    }
+
+    /** Reminders for this phone's person: meals, water, move, quiet hours, partner nudges. */
+    private fun remindersCard(a: MainActivity, c: LinearLayout) {
         val p = a.pal
         val partner = Store.person(com.raiyan.caltrack.Flavor.PARTNER)
-        c.add(sectionTitle(a, "Sync with ${partner.name}"))
+        val pr = guard("reminder prefs") { Reminders.prefs(a) } ?: ReminderPrefs()
+        fun save() { guard("save reminders") { Reminders.save(a, pr) } }
+        c.add(sectionTitle(a, "Reminders 🔔"))
+        val card = Card(a)
+        if (guard("permission") { Reminders.needsPermission(a) } == true) {
+            val warn = Card.tinted(a, p.coral, 0.12f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
+            warn.addView(text(a, TextStyle.BODY_STRONG, p.ink, "Turn on notifications to get these"))
+            val b = PrimaryButton(a, "Turn on notifications", IconKind.CHECK, p.coral, tonal = true)
+            b.onClick = { guard("notification request") { a.requestNotifications() } }
+            warn.addView(b, LinearLayout.LayoutParams(-1, dp(a, 44)).apply { topMargin = dp(a, 8) })
+            card.addView(warn, lpMatch(0, a).apply { bottomMargin = dp(a, 8) })
+        }
+        val detail = vcol(a)
+        card.addView(toggleRow(a, "Gentle reminders", "Little nudges from Pip to eat, sip and move", pr.enabled, p.coral) { on ->
+            pr.enabled = on; save()
+            detail.animate().alpha(if (on) 1f else 0.4f).setDuration(220).start()
+        })
+        card.addView(divider(a))
+        detail.addView(toggleRow(a, "🍽️  Meals", "At meal times (inside your eating window when fasting)", pr.meals) { pr.meals = it; save() })
+        val interval = listOf(60 to "1 h", 90 to "1.5 h", 120 to "2 h", 180 to "3 h")
+        val waterChips = ChipFlow(a, multi = false, accent = p.sky)
+        val near = interval.indices.minByOrNull { kotlin.math.abs(interval[it].first - pr.waterEveryMin) } ?: 2
+        waterChips.setItems(interval.map { "every ${it.second}" }, setOf(near))
+        waterChips.onChange = { sel -> sel.firstOrNull()?.let { pr.waterEveryMin = interval[it].first; save() } }
+        waterChips.visibility = if (pr.water) View.VISIBLE else View.GONE
+        detail.addView(toggleRow(a, "💧  Water", "Sip reminders through the day", pr.water, p.sky) { on ->
+            pr.water = on; save(); waterChips.visibility = if (on) View.VISIBLE else View.GONE; if (on) waterChips.popIn()
+        })
+        detail.addView(waterChips, lpMatch(2, a))
+        detail.addView(toggleRow(a, "⏳  Fasting", "When your fast starts and ends, and 30 minutes before (when fasting is on)", pr.fasting, p.plum) { pr.fasting = it; save() })
+        val moveStep = stepper(a, "Move reminder at", pr.moveHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.moveHour = it; save() }
+        moveStep.visibility = if (pr.move) View.VISIBLE else View.GONE
+        detail.addView(toggleRow(a, "🏃  Move", "A daily nudge to stretch or work out", pr.move, p.plum) { on ->
+            pr.move = on; save(); moveStep.visibility = if (on) View.VISIBLE else View.GONE; if (on) moveStep.popIn()
+        })
+        detail.addView(moveStep)
+        val quiet = hrow(a)
+        quiet.addView(stepper(a, "Quiet from", pr.quietStart, 0..23, wrap = true, format = { hourLabel(it) }) { pr.quietStart = it; save() }, lpWeight().apply { marginEnd = dp(a, 8) })
+        quiet.addView(stepper(a, "Until", pr.quietEnd, 0..23, wrap = true, format = { hourLabel(it) }) { pr.quietEnd = it; save() }, lpWeight())
+        detail.addView(quiet, lpMatch(4, a))
+        detail.addView(text(a, TextStyle.CAPTION, p.inkSoft, "🌙 No reminders during quiet hours."), lpMatch(4, a))
+        detail.addView(divider(a).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(a, 10) })
+        detail.addView(toggleRow(a, "💌  Notifications from ${partner.name}", "When ${partner.name} sends you a nudge or a little love", pr.partnerNudges, p.rose) { pr.partnerNudges = it; save() })
+        val test = PrimaryButton(a, "Send a test", IconKind.SPARKLE, p.coral, tonal = true)
+        test.onClick = {
+            guard("test reminder") { Reminders.test(a) }
+            test.jelly(); Snack.show(a, "Test reminder sent", "🔔")
+        }
+        detail.addView(test, LinearLayout.LayoutParams(-1, dp(a, 46)).apply { topMargin = dp(a, 10) })
+        detail.alpha = if (pr.enabled) 1f else 0.4f
+        card.addView(detail)
+        c.add(card)
+    }
+
+    /** "Connected to Afra" with a soft green dot, or waiting / offline, and a small Sync now. Nothing to set up. */
+    fun connectionCard(a: MainActivity, c: LinearLayout) {
+        val p = a.pal
+        val partner = Store.person(com.raiyan.caltrack.Flavor.PARTNER)
+        c.add(sectionTitle(a, "${partner.name} 💞"))
         val card = Card.tinted(a, a.personColor(partner), 0.10f)
         c.add(card)
+        val head = hrow(a)
+        val dot = View(a)
+        head.addView(dot, LinearLayout.LayoutParams(dp(a, 12), dp(a, 12)).apply { marginEnd = dp(a, 10) })
+        val title = text(a, TextStyle.BODY_STRONG, p.ink)
+        head.addView(title, lpWeight())
+        val now = text(a, TextStyle.BODY_STRONG, a.personColor(partner), "Sync now").apply { setPadding(dp(a, 12), dp(a, 8), dp(a, 4), dp(a, 8)) }
+        head.addView(now)
+        card.addView(head)
+        val cap = text(a, TextStyle.CAPTION, p.inkSoft)
+        card.addView(cap, lpMatch(6, a))
+        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Meals, water, workouts, fasting, goals, the meal plan and the grocery list are shared, encrypted. Meal photos stay on each phone."), lpMatch(4, a))
+        var pulse: (() -> Unit)? = null
+        var shownState = ""
         fun render() {
-            card.clear()
-            val code = Sync.code(a)
-            if (code == null) {
-                card.addView(text(a, TextStyle.BODY, p.ink, "Pair your two apps to see each other's meals, water, workouts, weight and goals, and to share the meal plan and grocery list."))
-                card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "One of you creates a code and sends it to the other. Your data is encrypted with that code before it goes through ntfy.sh, a free relay that needs no account; the relay can't read it and drops it after about 12 hours."), lpMatch(6, a))
-                val make = PrimaryButton(a, "Create a pairing code", IconKind.SPARKLE, a.personColor(partner))
-                make.onClick = { Sync.pair(a, Sync.newCode()); render() }
-                card.addView(make, LinearLayout.LayoutParams(-1, dp(a, 50)).apply { topMargin = dp(a, 12) })
-                val f = field(a, "Or type ${partner.name}'s code")
-                card.addView(f, lpMatch(12, a))
-                val join = PrimaryButton(a, "Pair with this code", IconKind.CHECK, p.ink, tonal = true)
-                join.onClick = { val n = Sync.normalize(f.text.toString()); if (n == null) f.shake() else { Sync.pair(a, n); Snack.show(a, "Paired. Syncing…", "🔗"); render() } }
-                card.addView(join, LinearLayout.LayoutParams(-1, dp(a, 48)).apply { topMargin = dp(a, 8) })
-                return
+            val state = guard("connection") { Sync.connection(a) } ?: "waiting"
+            val last = guard("last sync") { Sync.lastReceived(a) } ?: 0L
+            val color = when (state) { "connected" -> p.mint; "offline" -> p.sun; else -> p.sky }
+            dot.background = pillBg(color, dpf(a, 6f))
+            title.text = when (state) {
+                "offline" -> "Offline · will retry"
+                "connected" -> "Connected to ${partner.name}"
+                else -> "Waiting for ${partner.name}'s app"
             }
-            card.addView(text(a, TextStyle.LABEL, p.inkSoft, "PAIRING CODE"))
-            card.addView(text(a, TextStyle.NUMBER_L, p.ink, code).apply { setTextIsSelectable(true) }, lpMatch(4, a))
-            val st = text(a, TextStyle.CAPTION, p.inkSoft, when {
-                Sync.lastReceived(a) == 0L -> "Waiting for ${partner.name}'s app to sync with this code."
-                else -> "${partner.name}'s data synced " + TodayScreen.ago(System.currentTimeMillis() - Sync.lastReceived(a)) + "."
-            } + if (Sync.status.isNotEmpty()) " " + Sync.status else "")
-            card.addView(st, lpMatch(6, a))
-            val row = hrow(a).apply { setPadding(0, dp(a, 12), 0, 0) }
-            val share = PrimaryButton(a, "Send code", IconKind.SPARKLE, a.personColor(partner))
-            share.onClick = {
-                val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                    .putExtra(android.content.Intent.EXTRA_TEXT, "My CalTrack pairing code: $code\nOpen CalTrack → Profiles → Sync, and type it in.")
-                a.startActivity(android.content.Intent.createChooser(i, "Send the pairing code"))
+            cap.text = when {
+                last > 0L -> "Last synced " + TodayScreen.ago(System.currentTimeMillis() - last)
+                state == "offline" -> "I'll sync on my own as soon as the internet is back."
+                else -> "It connects on its own as soon as ${partner.name} opens CalTrack."
             }
-            val now = PrimaryButton(a, "Sync now", IconKind.SWAP, p.ink, tonal = true)
-            now.onClick = { now.setLoading(true); Sync.syncNow(a) { msg -> now.setLoading(false); Snack.show(a, msg, "🔗"); render() } }
-            row.addView(share, LinearLayout.LayoutParams(0, dp(a, 48), 1f).apply { marginEnd = dp(a, 8) })
-            row.addView(now, LinearLayout.LayoutParams(0, dp(a, 48), 1f))
-            card.addView(row)
-            val off = text(a, TextStyle.BODY_STRONG, p.coral, "Stop syncing").apply { setPadding(0, dp(a, 14), 0, dp(a, 4)) }
-            off.pressable { Sync.unpair(a); render() }
-            card.addView(off)
-            card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Only someone with this code can read what's shared. Meal photos stay on each phone."), lpMatch(2, a))
+            if (state != shownState) {
+                shownState = state
+                pulse?.invoke(); pulse = null
+                if (state == "connected") pulse = guard("dot glow") { dot.glowPulse(color, null, 1.25f, 2200L) }
+            }
         }
+        var busy = false
+        now.pressable(0.94f) {
+            if (!busy) {
+                busy = true; now.alpha = 0.5f
+                Sync.syncNow(a) { msg -> busy = false; now.alpha = 1f; guard("sync render") { render() }; Snack.show(a, msg, "💞") }
+            }
+        }
+        card.bindStore { render() }
         render()
     }
 
@@ -230,8 +358,10 @@ object ProfileScreen {
                     { err -> btn.setLoading(false); bar.visibility = View.GONE; status.text = err; btn.shake() })
             }
         }
+        val addr = field(a, "Leave empty for the CalTrack download site", Updater.customBase(a) ?: "")
+        fun saveAddr() { val t = addr.text.toString().trim(); if (t.isEmpty() || t.startsWith("https://")) Updater.setBase(a, t) }
         btn.onClick = {
-            btn.setLoading(true)
+            saveAddr(); btn.setLoading(true)
             Updater.check(a) { rel, err ->
                 btn.setLoading(false)
                 when {
@@ -242,10 +372,9 @@ object ProfileScreen {
             }
         }
         card.addView(btn, LinearLayout.LayoutParams(-1, dp(a, 48)).apply { topMargin = dp(a, 10) })
-        val addr = field(a, "Leave empty for the CalTrack download site", Updater.customBase(a) ?: "")
-        addr.setOnFocusChangeListener { _, has -> val t = addr.text.toString().trim(); if (!has && (t.isEmpty() || t.startsWith("https://"))) Updater.setBase(a, t) }
+        addr.setOnFocusChangeListener { _, has -> if (!has) saveAddr() }
         card.addView(labelled(a, "Update address", addr))
-        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "The app checks this address once a day. Android asks you to confirm each install, and the first time it asks you to allow installs from CalTrack."), lpMatch(6, a))
+        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "The app checks this address once a day. Updates are encrypted: the app unlocks each one and checks it is a genuine CalTrack build before Android asks you to confirm. The first time, Android asks you to allow installs from CalTrack."), lpMatch(6, a))
         c.add(card)
     }
 

@@ -69,6 +69,21 @@ object TipsDb {
             "fats", "WHO healthy diet fact sheet"),
         Tip("weekly_weigh", "Judge the trend, not the day",
             "Body weight swings 1–2 kg day to day from water, salt and meals. Weigh at the same time a few times a week and watch the weekly average, alongside your waist size.",
-            "progress", "NHS")
+            "progress", "NHS"),
+        Tip("isabgol", "Isabgol (bhushi) for fullness",
+            "Psyllium husk is a gentle soluble fibre. Stir 1 tsp into a full glass of water and drink it straight away. Start small, drink plenty through the day, and take it 2 hours apart from any medicines.",
+            "satiety", "NHS: Ispaghula husk; MedlinePlus: Psyllium"),
+        Tip("basil_seeds", "Soaked basil seeds (sabja / tokma)",
+            "Basil seeds swell into a filling gel full of fibre. Soak 1 tsp in a glass of water or stir into yogurt for 15 minutes first — never eat them dry. Lovely with lime on a hot afternoon.",
+            "satiety", "Calderón Bravo et al. 2021, Foods (review of basil seeds)"),
+        Tip("veg_first", "Fill up on vegetables first",
+            "Starting a meal with a big, low-calorie salad led people to eat less at that meal overall. Begin with salad, shak or som tam, then move on to the rest of the plate.",
+            "satiety", "Rolls et al. 2004, J Am Diet Assoc"),
+        Tip("soup_first", "Soup before the meal",
+            "A bowl of broth or vegetable soup before a meal reduced how much people ate at that meal. Lentil or miso soup is a warm, filling start that adds protein too.",
+            "satiety", "Flood & Rolls 2007, Appetite"),
+        Tip("eating_window", "An eating window helps by eating less",
+            "In trials, time-restricted eating worked about as well as eating the same calories across the day. Its value is making it easier to eat less, so break the fast with protein and vegetables.",
+            "fasting", "Liu et al. 2022, N Engl J Med")
     )
 }

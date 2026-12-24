@@ -17,7 +17,7 @@ data class Suggestion(
     val title: String,
     val detail: String,
     val whenLabel: String,
-    val kind: String,                       // "water" | "food" | "move" | "rest"
+    val kind: String,                       // "water" | "food" | "move" | "rest" | "fast" (outside the eating window) | "cheat"
     val foodId: String? = null,             // top FoodDb pick, if a food
     val ml: Int? = null,                    // water amount to log in one tap
     val recipeId: String? = null,           // top RecipeDb pick, if a recipe
@@ -31,8 +31,24 @@ data class Suggestion(
 /** What to drink / eat / do next. Kind wording, never shaming. */
 object Coach {
 
-    /** Uses Store's in-memory data for today. */
+    private class Memo(val key: List<Any>, val value: List<Suggestion>)
+    @Volatile private var memo: Array<Memo?> = arrayOfNulls(4)
+
+    /**
+     * Uses Store's in-memory data for today. Memoised per person, Store change and minute: Today, the widget and
+     * the water screen all ask for the same list within a frame.
+     */
     fun suggestions(person: Person, nowMillis: Long = System.currentTimeMillis()): List<Suggestion> {
+        val key = listOf<Any>(person, Store.version, nowMillis / 60_000L, Store.settings.hashCode())
+        val m = memo
+        for (x in m) if (x != null && x.key == key) return x.value
+        val v = compute(person, nowMillis)
+        val next = arrayOfNulls<Memo>(m.size); next[0] = Memo(key, v); System.arraycopy(m, 0, next, 1, m.size - 1)
+        memo = next
+        return v
+    }
+
+    private fun compute(person: Person, nowMillis: Long): List<Suggestion> {
         val day = Dates.epochDay(nowMillis)
         return build(
             person, nowMillis, Store.settings, Store.totalsFor(person.id, day), Store.entriesFor(person.id, day),
@@ -40,24 +56,104 @@ object Coach {
         )
     }
 
-    /** Pure core, testable without Android. */
+    /**
+     * Pure core, testable without Android. On a cheat day there's one relaxed suggestion instead of meal and
+     * nutrient nudges; with fasting on there are no food suggestions outside the eating window.
+     */
     fun build(
-        p: Person, now: Long, settings: Settings, totals: DayTotals, todayEntries: List<LogEntry>, workedOut: Boolean
+        p: Person, now: Long, settings: Settings, totals: DayTotals, todayEntries: List<LogEntry>, workedOut: Boolean,
+        household: List<Person> = Store.people
     ): List<Suggestion> {
         val out = ArrayList<Suggestion>()
         val minute = Dates.minuteOfDay(now)
         val wake = settings.wakeHour.coerceIn(0, 23) * 60
         val sleep = (if (settings.sleepHour <= settings.wakeHour) settings.sleepHour + 24 else settings.sleepHour) * 60
         val clock = { m: Int -> Dates.clock(m, settings.use24h) }
+        val day = Dates.epochDay(now)
+        val cheat = Cheat.isCheatDay(p, day)
+        val open = Fasting.isOpen(p, now)
 
         water(p, minute, wake, sleep, totals, clock)?.let { out.add(it) }
-        meal(p, minute, totals, todayEntries, clock)?.let { out.add(it) }
-        nutrientNudge(p, minute, totals, todayEntries)?.let { out.add(it) }
+        when {
+            cheat -> out.add(cheatDay(p, day, household))
+            !open -> out.add(fasting(p, now, clock))
+            else -> {
+                meal(p, minute, totals, todayEntries, clock)?.let { out.add(it) }
+                nutrientNudge(p, minute, totals, todayEntries)?.let { out.add(it) }
+                satiety(p, minute, sleep, totals, todayEntries)?.let { out.add(it) }
+            }
+        }
         if (!workedOut) move(p, now, minute, sleep, todayEntries)?.let { out.add(it) }
         else out.add(Suggestion("move_done", "🌟", "You moved today", "${totals.workoutKcal} kcal from exercise. Rest well — muscles grow while you recover.", "Today", "move", priority = 5))
-        evening(p, minute, sleep, clock)?.let { out.add(it) }
-        gutTip(p, now, minute, sleep, todayEntries)?.let { out.add(it) }
+        evening(p, now, minute, sleep, clock)?.let { out.add(it) }
+        if (open && !cheat) gutTip(p, now, minute, sleep, todayEntries)?.let { out.add(it) }
         return out.sortedByDescending { it.priority }
+    }
+
+    // ---------- cheat day ----------
+
+    private fun cheatDay(p: Person, day: Long, household: List<Person>): Suggestion {
+        val cookOff = Cheat.isSharedCheatDay(household, day)
+        return Suggestion("cheat_day", "🎉", "Enjoy your cheat day",
+            "Enjoy your cheat day — keep water up and take a walk after the big meal." +
+                (if (cookOff) " It's cook-off night: cook your dish and rate each other's." else ""),
+            "Today", "cheat", priority = 7)
+    }
+
+    // ---------- intermittent fasting ----------
+
+    private fun fasting(p: Person, now: Long, clock: (Int) -> String): Suggestion {
+        val w = Fasting.window(p)!!
+        val m = Dates.minuteOfDay(now)
+        val opens = clock(w.startHour * 60)
+        val soon = w.minutesUntilOpen(m) <= 60
+        val h = w.minutesSinceClose(m) / 60
+        val title = when { soon -> "Eating window opens at $opens"; h >= 1 -> "Fasting · $h h so far"; else -> "Fasting until $opens" }
+        return Suggestion("fast", "⏳", title,
+            "Water, black tea, black coffee or other zero-calorie drinks are fine until $opens. " +
+                "When the window opens, break your fast with protein and vegetables.",
+            "Opens $opens", "fast", ml = 250, priority = if (soon) 7 else 5)
+    }
+
+    // ---------- satiety tricks ----------
+
+    private val SOUP_SALAD = listOf("core_lentil_soup", "core_miso_soup", "core_salsa_salad", "core_som_tam", "core_coleslaw")
+    private val SOUP_SALAD_FOODS = listOf("miso_soup", "lentil_soup", "salsa_salad", "thai_papaya_salad", "coleslaw_yogurt", "green_salad")
+
+    private fun loggedToday(entries: List<LogEntry>, word: String) =
+        entries.any { (it.foodId ?: "").contains(word) || it.name.lowercase().contains(word) }
+
+    /** Kind, general tricks for staying full: soup or salad first, basil-seed water, optional isabgol. */
+    private fun satiety(p: Person, minute: Int, sleep: Int, t: DayTotals, entries: List<LogEntry>): Suggestion? {
+        val eaten = entries.map { it.meal }.toSet()
+        val remaining = Nutrition.targetKcal(p) - t.kcal
+        for (meal in listOf(MealType.LUNCH, MealType.DINNER)) {
+            if (meal in eaten || Nutrition.mealShare(p, meal) <= 0f || remaining < 300) continue
+            if (minute in meal.hour * 60 - 75..meal.hour * 60 + 15) {
+                val ibs = Diet.hasIbs(p); val lac = Diet.hasLactose(p)
+                val recipes = SOUP_SALAD.mapNotNull { RecipeDb.byId(it) }.filter { Diet.fitsRecipe(it, p) }
+                    .sortedBy { if (ibs) Fodmap.count(it, lac) else 0 }.map { it.id }
+                val foods = SOUP_SALAD_FOODS.mapNotNull { FoodDb.byId(it) }.filter { Diet.fitsFood(it, p) }
+                    .sortedBy { if (ibs) Fodmap.count(it) else 0 }.map { it.id }
+                return Suggestion("soup_first", "🥣", "Start with a bowl of soup or salad",
+                    "A bowl of soup or a big salad before ${meal.label.lowercase()} takes the edge off hunger, so the main plate goes further.",
+                    "Before ${meal.label.lowercase()}", "food", foodId = foods.firstOrNull(), recipeId = recipes.firstOrNull(),
+                    foodIds = foods.take(3), recipeIds = recipes.take(3), priority = 5)
+            }
+        }
+        if (minute in 15 * 60..17 * 60 + 30 && !loggedToday(entries, "basil")) {
+            val f = FoodDb.byId("basil_seed_water")?.takeIf { Diet.fitsFood(it, p) }
+            if (f != null) return Suggestion("basil_water", "🌱", "Basil-seed water",
+                "Soak 1 tsp of sabja (tokma) seeds in a glass of water for 15 minutes, then sip. The gel is filling and refreshing on a hot afternoon. Always soak them first.",
+                "Mid-afternoon", "food", foodId = f.id, foodIds = listOf(f.id), priority = 3)
+        }
+        if (minute in 19 * 60..sleep - 120 && !loggedToday(entries, "psyllium") && !loggedToday(entries, "isabgol")) {
+            val f = FoodDb.byId("psyllium_water")?.takeIf { Diet.fitsFood(it, p) }
+            if (f != null) return Suggestion("isabgol", "🥛", "Optional: isabgol in water",
+                "If you like, stir 1 tsp of isabgol (psyllium husk) into a full glass of water and drink it straight away. Start small, and keep it 2 hours apart from any medicines.",
+                "This evening", "food", foodId = f.id, foodIds = listOf(f.id), priority = 2)
+        }
+        return null
     }
 
     // ---------- water ----------
@@ -92,20 +188,21 @@ object Coach {
 
     // ---------- next meal ----------
 
-    private fun nextMeal(minute: Int, eaten: Set<MealType>): MealType? =
-        MealType.values().firstOrNull { it !in eaten && minute < (it.hour + 2) * 60 }
+    private fun nextMeal(p: Person, minute: Int, eaten: Set<MealType>): MealType? =
+        Nutrition.meals(p).firstOrNull { it !in eaten && minute < (it.hour + 2) * 60 }
 
     private fun meal(p: Person, minute: Int, t: DayTotals, entries: List<LogEntry>, clock: (Int) -> String): Suggestion? {
         val eatenMeals = entries.map { it.meal }.toSet()
-        val meal = nextMeal(minute, eatenMeals) ?: return null
+        val meal = nextMeal(p, minute, eatenMeals) ?: return null
         val target = Nutrition.targetKcal(p)
         val remaining = target - t.kcal
-        val pending = MealType.values().filter { it !in eatenMeals && minute < (it.hour + 2) * 60 }
-        val shareSum = pending.sumOf { Nutrition.mealShare(it).toDouble() }.coerceAtLeast(0.01)
+        val pending = Nutrition.meals(p).filter { it !in eatenMeals && minute < (it.hour + 2) * 60 }
+        val shareSum = pending.sumOf { Nutrition.mealShare(p, it).toDouble() }.coerceAtLeast(0.01)
         // Skipped meals shift some room to the next one, but never more than ~1.4x its usual share.
-        val budget = min((max(0, remaining) * Nutrition.mealShare(meal) / shareSum).roundToInt(), (Nutrition.mealKcal(p, meal) * 1.4).roundToInt())
+        val budget = min((max(0, remaining) * Nutrition.mealShare(p, meal) / shareSum).roundToInt(), (Nutrition.mealKcal(p, meal) * 1.4).roundToInt())
         val proteinGap = max(0f, Nutrition.proteinTargetG(p) - t.protein)
-        val proteinNeed = min(40, (proteinGap * Nutrition.mealShare(meal) / shareSum).roundToInt())
+        val proteinNeed = min(40, (proteinGap * Nutrition.mealShare(p, meal) / shareSum).roundToInt())
+        val breakFast = Fasting.enabled(p) && entries.isEmpty()
         val light = budget < 200
 
         val picks = pickFor(p, meal, if (light) max(budget, 120) else budget, proteinNeed, entries, light)
@@ -114,7 +211,8 @@ object Coach {
         val detail = when {
             light && remaining <= 0 -> "You've reached today's target — if you're hungry, keep it light: ${names.joinToString(", ")}."
             light -> "About $budget kcal left for ${meal.label.lowercase()}. Something light works: ${names.joinToString(", ")}."
-            else -> "About $budget kcal" + (if (proteinNeed >= 10) " and $proteinNeed g protein" else "") +
+            else -> (if (breakFast) "Break your fast with protein and vegetables. " else "") +
+                    "About $budget kcal" + (if (proteinNeed >= 10) " and $proteinNeed g protein" else "") +
                     " fits. Try ${joinOr(names)}."
         }
         val foodIds = picks.filter { it.first.startsWith("f:") }.map { it.first.drop(2) }
@@ -133,14 +231,16 @@ object Coach {
     private val SNACK_CATS = setOf(FoodCategory.FRUIT, FoodCategory.NUTS_SEEDS, FoodCategory.EGG_DAIRY, FoodCategory.SNACK, FoodCategory.VEG, FoodCategory.DRINK)
 
     /** Returns up to 3 (id "f:x" | "r:x", display name). Mixes recipes and single foods. */
+    private val MAIN_SKIP = setOf(FoodCategory.SWEET, FoodCategory.DRINK, FoodCategory.FAST_FOOD)
+
     internal fun pickFor(p: Person, meal: MealType, kcal: Int, proteinNeed: Int, entries: List<LogEntry>, light: Boolean): List<Pair<String, String>> {
         val eatenNames = entries.map { it.foodId ?: it.name }.toSet()
         val scored = ArrayList<Triple<String, String, Double>>()
         val target = max(80, kcal).toDouble()
-        fun fit(k: Double, prot: Double, text: String, tags: Set<String>): Double {
+        fun fit(k: Double, prot: Double, key: String, text: String, tags: Set<String>): Double {
             var s = 3.0 * (1.0 - min(1.0, abs(k - target) / target))
             if (proteinNeed > 0) s += 2.0 * min(1.0, prot / max(5.0, proteinNeed.toDouble()))
-            s += Diet.likeHits(text, p) * 1.2
+            s += Diet.likeHitsCached(key, text, p) * 1.2
             if ("fried" in tags || "sweet" in tags) s -= 1.5
             if ("high_fiber" in tags) s += 0.4
             if (light && "low_cal" in tags) s += 1.0
@@ -156,15 +256,15 @@ object Coach {
         if (!light) for (r in RecipeDb.recipes) {
             if (meal !in r.mealTypes || !Diet.fitsRecipe(r, p) || r.id in eatenNames) continue
             val portion = Planner.servingsFor(p, r, meal)
-            scored.add(Triple("r:${r.id}", r.name, fit(r.kcal * portion.toDouble(), r.protein * portion.toDouble(), Diet.recipeText(r), r.tags) - gut(r)))
+            scored.add(Triple("r:${r.id}", r.name, fit(r.kcal * portion.toDouble(), r.protein * portion.toDouble(), "r:" + r.id, Diet.recipeText(r), r.tags) - gut(r)))
         }
         val cats = if (meal == MealType.SNACK || light) SNACK_CATS else null
         for (f in FoodDb.foods) {
             if (cats != null && f.category !in cats) continue
-            if (cats == null && f.category in setOf(FoodCategory.SWEET, FoodCategory.DRINK, FoodCategory.FAST_FOOD)) continue
+            if (cats == null && f.category in MAIN_SKIP) continue
             if (f.kcal <= 0 || !Diet.fitsFood(f, p) || f.id in eatenNames) continue
             if (f.kcal > target * 1.4) continue
-            scored.add(Triple("f:${f.id}", f.name, fit(f.kcal.toDouble(), f.protein.toDouble(), Diet.foodText(f), f.tags) - 0.3 - gut(f)))
+            scored.add(Triple("f:${f.id}", f.name, fit(f.kcal.toDouble(), f.protein.toDouble(), "f:" + f.id, Diet.foodText(f), f.tags) - 0.3 - gut(f)))
         }
         val sorted = scored.sortedByDescending { it.third }
         // At most 2 from one source so the list feels varied.
@@ -190,7 +290,7 @@ object Coach {
         if (!proteinLow && !fibreLow) return null
         val tag = if (proteinLow) "high_protein" else "high_fiber"
         val foods = FoodDb.foods.filter { tag in it.tags && it.kcal in 40..350 && it.category != FoodCategory.DRINK && "fried" !in it.tags && Diet.fitsFood(it, p) }
-            .sortedByDescending { (if (proteinLow) it.protein else it.fiber) / it.kcal + Diet.likeHits(Diet.foodText(it), p) * 0.05 -
+            .sortedByDescending { (if (proteinLow) it.protein else it.fiber) / it.kcal + Diet.likeHitsCached("f:" + it.id, Diet.foodText(it), p) * 0.05 -
                 (if (Diet.hasIbs(p)) 0.04 * Fodmap.count(it) else 0.0) }
             .take(3)
         val names = foods.joinToString(", ") { it.name.lowercase() }
@@ -260,8 +360,21 @@ object Coach {
 
     // ---------- evening ----------
 
-    private fun evening(p: Person, minute: Int, sleep: Int, clock: (Int) -> String): Suggestion? {
+    private fun evening(p: Person, now: Long, minute: Int, sleep: Int, clock: (Int) -> String): Suggestion? {
         val m = if (minute < 4 * 60 && sleep > 1440) minute + 1440 else minute
+        Fasting.window(p)?.let { w ->
+            // Fasting: the window's end is the kitchen's close; after that only the wind-down reminder.
+            if (w.contains(minute) && w.hours < 24) {
+                val left = w.hours * 60 - ((minute - w.startHour * 60 + 1440) % 1440)
+                if (left <= 90) return Suggestion("window_closing", "⏳", "Eating window closes at ${clock(w.endHour * 60)}",
+                    "Finish your last meal by then — protein and vegetables keep you full through the fast. Water and other zero-calorie drinks are fine after.",
+                    "By ${clock(w.endHour * 60)}", "rest", priority = 5)
+            }
+            if (m < sleep - 4 * 60) return null
+            return if (m >= sleep - 90) Suggestion("wind_down", "😴", "Time to wind down",
+                "Dim the screens and get ready for bed. Good sleep makes tomorrow's fast and hunger easier to manage.",
+                "Bedtime ${clock(sleep)}", "rest", priority = if (m >= sleep - 45) 6 else 2) else null
+        }
         if (m < sleep - 4 * 60) return null
         val cutoff = sleep - 150
         return if (m < cutoff) Suggestion("kitchen_close", "🌙", "Kitchen closes around ${clock(cutoff)}",

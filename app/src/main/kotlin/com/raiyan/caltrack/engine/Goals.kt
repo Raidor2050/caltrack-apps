@@ -81,7 +81,11 @@ object Goals {
             }
             else -> {
                 val pr = p ?: return GoalProgress(0f, "—", "", false)
-                val days = weekDays()
+                // Cheat days don't count against calorie and protein goals: skip them and shrink the target.
+                val cheatAware = g.kind == GoalKind.KCAL_DAYS || g.kind == GoalKind.PROTEIN_DAYS
+                val weekStart = Dates.weekStart(Dates.today(), Store.settings.weekStartsOn)
+                val cheats = if (cheatAware) Cheat.count(pr, weekStart..weekStart + 6) else 0
+                val days = weekDays().filter { !(cheatAware && Cheat.isCheatDay(pr, it)) }
                 val count = when (g.kind) {
                     GoalKind.WORKOUTS -> days.sumOf { Store.workoutsFor(pr.id, it).size }
                     else -> days.count { d ->
@@ -94,10 +98,13 @@ object Goals {
                         }
                     }
                 }
-                val target = max(1, g.target.toInt())
-                val left = (Dates.weekStart(Dates.today(), Store.settings.weekStartsOn) + 6 - Dates.today()).toInt()
+                val target = max(1, min(g.target.toInt() - cheats, 7 - cheats))
+                val left = (weekStart + 6 - Dates.today()).toInt()
+                val cheatNote = if (cheats == 0) "" else " · " + (if (cheats == 1) "1 cheat day" else "$cheats cheat days") +
+                    " off (target $target)"
                 GoalProgress(min(1f, count / target.toFloat()), "$count of $target this week",
-                    if (count >= target) "Done for this week" else "${target - count} to go · $left day" + (if (left == 1) "" else "s") + " left", count >= target)
+                    (if (count >= target) "Done for this week" else "${target - count} to go · $left day" + (if (left == 1) "" else "s") + " left") + cheatNote,
+                    count >= target)
             }
         }
     }

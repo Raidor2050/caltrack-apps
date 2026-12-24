@@ -13,13 +13,13 @@ A calorie, meal-plan, grocery, budget, water and exercise tracker for two people
 - **Science-based targets:** Mifflin-St Jeor, ~500 kcal deficit with safe floors, protein 1.4–1.6 g/kg, Asian BMI cut-offs, adaptive target from your weight trend.
 - **Two apps that sync:** each person has their own app. Pair them with a code (Profiles → Sync) to see each other's meals, water, workouts, weight and goals, and to share the meal plan and grocery list. Data is encrypted with the code (AES-GCM) and relayed through ntfy.sh; no account or server key.
 - **Food needs:** per-person diet, restrictions, likes and dislikes, plus gut conditions: lactose-free swaps on recipes and groceries, and gentler low-FODMAP picks for IBS (general guidance, not medical advice).
-- **In-app updates:** Profiles → App updates checks `version.json` at the update address daily, downloads the new APK, verifies its SHA-256 and hands it to Android's installer.
+- **In-app updates:** Profiles → App updates checks `version.json` (its `v2` part) daily. Update files are encrypted (`docs/*.ctu`, AES-256-GCM); the app downloads one, checks its SHA-256, unlocks it with the key built into the app, checks the APK inside is the same app, newer and signed with the same key, then hands it to Android's installer.
 - **Goals** with weekly progress: workouts, calories, protein, water, logging streak, weight, shared food budget.
 - **Home-screen widget:** calories left, water, the next suggestion, "+250 ml" and "Log meal".
 - **Pip,** the mascot, reacts to what you do.
 
 ## Download
-Two apps, one per person: [`docs/CalTrack-Raiyan.apk`](docs/CalTrack-Raiyan.apk) and [`docs/CalTrack-Afra.apk`](docs/CalTrack-Afra.apk). Open yours on the phone, allow installs from this source when Android asks, then open CalTrack. It's debug-signed, so Android may warn you.
+Two apps, one per person. New installs are shared privately by Raiyan; the public site only hosts encrypted update files, which the installed apps unlock themselves.
 
 ## Build
 The app uses only the Android framework (no AndroidX), so it builds without Google's Maven repository:
@@ -27,7 +27,7 @@ The app uses only the Android framework (no AndroidX), so it builds without Goog
 ./tools/setup-toolchain.sh   # Ubuntu: aapt2, dx, zipalign, apksigner, Kotlin 2.0, an API 34 android.jar
 ./build.sh                   # -> build/CalTrack-Raiyan.apk and build/CalTrack-Afra.apk (debug-signed)
 ```
-Release builds: `RELEASE_KEYSTORE=… RELEASE_PASS_FILE=… ./build.sh` (the release key is kept outside this repo; updates only install over an app signed with the same key). GitHub Actions builds debug APKs on every push to `main` as a compile check.
+Release builds: `RELEASE_KEYSTORE=… RELEASE_PASS_FILE=… SYNC_KEY_FILE=… UPDATE_KEY_FILE=… ./build.sh`, then `tools/encrypt-update.py` for each APK (the signing, sync and update keys are kept outside this repo; updates only install over an app signed with the same key). GitHub Actions builds debug APKs on every push to `main` as a compile check.
 
 ## Layout
 - `app/src/main/kotlin/com/raiyan/caltrack/data` — bundled food, recipe, exercise and tips databases

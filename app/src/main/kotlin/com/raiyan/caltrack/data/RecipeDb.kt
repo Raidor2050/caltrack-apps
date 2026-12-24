@@ -834,7 +834,278 @@ object RecipeDb {
             ))
     )
 
-    val recipes: List<Recipe> = part1 + part2 + part3 + part4 + part5 + part6 + part7
+    // The household's own meal plan: staples (brown bread, Greek yogurt, chicken, tuna, eggs, vegetables, atta ruti,
+    // lentil soup), salads, egg variations and favourite dishes. Tagged "core" so the planner builds most weeks from them.
+    private fun greekYogurt(g: Double, price: Int) = i("Greek yogurt, plain", g, "g", price, DAIRY)
+    private fun brownBread(slices: Double) = i("Brown bread", slices, "slice", (slices * 8).toInt(), BAKERY)
+
+    private val part8 = listOf(
+        r("core_egg_toast", "Brown-bread egg toast with tomato", "🍳", setOf(BREAKFAST), 345, 20.0, 29.0, 15.0, 5.0, 12,
+            "core vegetarian egg gluten high_protein",
+            listOf(
+                i("Eggs", 4.0, "pc", 56, DAIRY), brownBread(4.0),
+                i("Tomato", 1.0, "pc", 8, PRODUCE), i("Cucumber", 1.0, "pc", 12, PRODUCE),
+                i("Black pepper", 1.0, "tsp", 2, SPICE), soyOil(10.0, 2)
+            ),
+            listOf(
+                "Toast the brown bread in a dry pan or toaster.",
+                "Fry or poach the eggs in a lightly oiled pan until the whites are set.",
+                "Put an egg on each toast, season with salt and black pepper.",
+                "Serve with sliced tomato and cucumber on the side."
+            )),
+        r("core_yogurt_bowl", "Greek yogurt bowl with fruit & basil seeds", "🥣", setOf(BREAKFAST, SNACK), 260, 17.0, 30.0, 8.0, 5.0, 20,
+            "core vegetarian dairy nuts high_protein",
+            listOf(
+                greekYogurt(300.0, 240), i("Firm banana", 1.0, "pc", 10, PRODUCE), i("Ripe papaya", 150.0, "g", 15, PRODUCE),
+                i("Basil seeds (sabja / tokma)", 2.0, "tsp", 6, OTHER), i("Walnuts", 15.0, "g", 25, OTHER)
+            ),
+            listOf(
+                "Soak the basil seeds in 4 tbsp water for 15 minutes until they swell into a gel.",
+                "Spoon the yogurt into two bowls.",
+                "Top with sliced banana, cubed papaya and the soaked seeds.",
+                "Finish with chopped walnuts."
+            )),
+        r("core_cheese_omelette", "Cheese omelette with brown toast", "🧀", setOf(BREAKFAST), 345, 22.0, 15.0, 22.0, 2.5, 12,
+            "core vegetarian egg dairy gluten high_protein",
+            listOf(
+                i("Eggs", 4.0, "pc", 56, DAIRY), i("Cheddar cheese, grated", 40.0, "g", 60, DAIRY),
+                i("Tomato", 1.0, "pc", 8, PRODUCE), springOnion(), brownBread(2.0), soyOil(10.0, 2)
+            ),
+            listOf(
+                "Beat the eggs with salt, pepper and chopped spring onion greens.",
+                "Pour into a lightly oiled pan on medium heat and let it set at the edges.",
+                "Scatter the cheese and diced tomato over one half, fold and cook 1 minute more.",
+                "Serve with a slice of brown toast each."
+            )),
+        r("core_scrambled_eggs", "Soft scrambled eggs on brown toast", "🍳", setOf(BREAKFAST), 335, 20.0, 27.0, 16.0, 4.5, 10,
+            "core vegetarian egg dairy gluten high_protein",
+            listOf(
+                i("Eggs", 4.0, "pc", 56, DAIRY), i("Butter", 10.0, "g", 15, DAIRY), brownBread(4.0),
+                i("Tomato", 1.0, "pc", 8, PRODUCE), i("Black pepper", 1.0, "tsp", 2, SPICE)
+            ),
+            listOf(
+                "Beat the eggs with a pinch of salt.",
+                "Melt the butter on low heat, add the eggs and stir slowly with a spatula.",
+                "Take off the heat while still a little soft; they finish cooking on the plate.",
+                "Pile on brown toast with pepper and sliced tomato."
+            )),
+        r("core_devilled_eggs", "Devilled eggs with Greek yogurt", "🥚", setOf(SNACK), 165, 14.0, 3.0, 10.0, 0.5, 20,
+            "core vegetarian egg dairy high_protein low_cal",
+            listOf(
+                i("Eggs", 4.0, "pc", 56, DAIRY), greekYogurt(40.0, 32), i("Mustard (paste)", 1.0, "tsp", 4, SPICE),
+                i("Paprika or chilli powder", 0.5, "tsp", 2, SPICE), springOnion(), i("Cucumber", 1.0, "pc", 12, PRODUCE)
+            ),
+            listOf(
+                "Hard-boil the eggs for 10 minutes, cool in cold water and peel.",
+                "Halve them and mash the yolks with yogurt, mustard, salt and pepper.",
+                "Spoon the filling back into the whites.",
+                "Dust with paprika, top with spring onion greens; serve with cucumber sticks."
+            )),
+        r("core_tuna_bread", "Tuna salad on brown bread", "🥪", setOf(LUNCH, DINNER), 395, 41.0, 31.0, 9.0, 5.5, 10,
+            "core fish dairy gluten high_protein",
+            listOf(
+                i("Tuna in water", 2.0, "can", 500, OTHER), greekYogurt(60.0, 48), brownBread(4.0),
+                i("Cucumber & tomato", 200.0, "g", 20, PRODUCE), i("Lettuce", 1.0, "head", 20, PRODUCE),
+                i("Lemon", 1.0, "pc", 5, PRODUCE), i("Olive oil", 10.0, "ml", 12, SPICE)
+            ),
+            listOf(
+                "Drain the tuna and flake it into a bowl.",
+                "Mix with yogurt, lemon juice, olive oil, black pepper and diced cucumber.",
+                "Toast the bread and layer lettuce and tomato on it.",
+                "Pile the tuna salad on top and serve open-faced."
+            )),
+        r("core_chicken_veg", "Pan-grilled chicken with vegetables & brown rice", "🍗", setOf(LUNCH, DINNER), 590, 52.0, 58.0, 12.0, 7.0, 35,
+            "core chicken high_protein low_fodmap",
+            listOf(
+                i("Chicken breast, boneless", 400.0, "g", 160, MEAT),
+                i("Mixed veg (green beans, carrot, capsicum)", 400.0, "g", 60, PRODUCE),
+                i("Brown rice", 120.0, "g", 15, GRAINS), i("Lemon", 1.0, "pc", 5, PRODUCE),
+                i("Paprika & black pepper", 1.0, "tsp", 4, SPICE), infusedOil(15.0, 7)
+            ),
+            listOf(
+                "Cook the brown rice in 2.5x water for about 30 minutes.",
+                "Flatten the chicken, rub with lemon, paprika, pepper, salt and half the oil; rest 10 minutes.",
+                "Pan-grill 5–6 minutes a side until cooked through, then rest and slice.",
+                "Stir-fry the vegetables in the rest of the oil for 4–5 minutes; serve with the chicken and rice."
+            )),
+        r("core_atta_roti_chicken", "Brown atta ruti with chicken & vegetable curry", "🫓", setOf(LUNCH, DINNER), 585, 41.0, 68.0, 16.0, 12.0, 45,
+            "core chicken gluten high_protein high_fiber",
+            listOf(
+                i("Lal atta (brown whole-wheat flour)", 160.0, "g", 12, GRAINS), i("Chicken, skinless curry cut", 350.0, "g", 85, MEAT),
+                i("Mixed veg (lau, carrot, beans)", 300.0, "g", 40, PRODUCE), i("Onion", 1.0, "pc", 5, PRODUCE),
+                i("Tomato", 1.0, "pc", 8, PRODUCE), i("Ginger-garlic paste", 1.0, "tbsp", 6, SPICE),
+                basicSpices(), soyOil(15.0, 3)
+            ),
+            listOf(
+                "Knead the atta with water and a pinch of salt; rest 10 minutes and roll 4 ruti.",
+                "Soften the onion in the oil, add ginger-garlic paste, spices and tomato; cook 3 minutes.",
+                "Add the chicken and vegetables with a cup of water; cover and simmer 20 minutes.",
+                "Cook the ruti on a dry tawa until puffed and serve 2 each with the curry."
+            )),
+        r("core_lentil_soup", "Healthy red lentil soup", "🥣", setOf(LUNCH, DINNER, SNACK), 305, 16.0, 44.0, 6.0, 10.0, 30,
+            "core vegan vegetarian high_fiber",
+            listOf(
+                i("Masoor dal (red lentils)", 120.0, "g", 17, GRAINS), i("Carrot", 1.0, "pc", 8, PRODUCE),
+                i("Tomato", 1.0, "pc", 8, PRODUCE), i("Onion", 1.0, "pc", 5, PRODUCE), i("Garlic", 3.0, "clove", 2, PRODUCE),
+                i("Spinach (palong)", 100.0, "g", 10, PRODUCE), i("Ginger, cumin & lemon", 1.0, "tbsp", 8, SPICE), soyOil(10.0, 2)
+            ),
+            listOf(
+                "Soften the chopped onion, garlic and ginger in the oil with cumin.",
+                "Add rinsed lentils, diced carrot, tomato and 4 cups water; simmer 20 minutes.",
+                "Stir in the spinach for the last 2 minutes and blend roughly if you like it smooth.",
+                "Season with salt, pepper and a squeeze of lemon."
+            )),
+        r("core_som_tam", "Thai green papaya salad (som tam)", "🥗", setOf(SNACK), 165, 6.0, 24.0, 6.0, 6.0, 20,
+            "core fish nuts spicy low_cal high_fiber",
+            listOf(
+                i("Green (unripe) papaya", 400.0, "g", 30, PRODUCE), i("Carrot", 1.0, "pc", 8, PRODUCE),
+                i("Tomato", 2.0, "pc", 16, PRODUCE), i("Long beans (borboti)", 100.0, "g", 15, PRODUCE),
+                i("Garlic", 2.0, "clove", 2, PRODUCE), i("Green chilli", 3.0, "pc", 3, PRODUCE), i("Lime", 2.0, "pc", 10, PRODUCE),
+                i("Fish sauce", 2.0, "tbsp", 25, OTHER), i("Brown sugar", 2.0, "tsp", 2, OTHER),
+                i("Roasted peanuts", 30.0, "g", 12, OTHER)
+            ),
+            listOf(
+                "Peel the green papaya and carrot and shred them into thin strips.",
+                "Pound the garlic and chilli lightly with the sugar in a mortar.",
+                "Add the beans and tomato and bruise them, then the lime juice and fish sauce.",
+                "Toss with the papaya and carrot; top with crushed peanuts."
+            )),
+        r("core_salsa_salad", "Fresh salsa salad with corn", "🍅", setOf(SNACK), 140, 4.0, 20.0, 5.5, 4.5, 15,
+            "core vegan vegetarian low_cal high_fiber",
+            listOf(
+                i("Tomato", 3.0, "pc", 24, PRODUCE), i("Cucumber", 1.0, "pc", 12, PRODUCE), i("Red onion", 1.0, "pc", 5, PRODUCE),
+                i("Capsicum", 1.0, "pc", 20, PRODUCE), i("Sweet corn, boiled", 100.0, "g", 25, PRODUCE),
+                i("Coriander & green chilli", 1.0, "bunch", 8, PRODUCE), i("Lime", 1.0, "pc", 5, PRODUCE), i("Olive oil", 10.0, "ml", 12, SPICE)
+            ),
+            listOf(
+                "Dice the tomato, cucumber, onion and capsicum small.",
+                "Add the corn, chopped coriander and chilli.",
+                "Dress with lime juice, olive oil and salt; rest 5 minutes before serving."
+            )),
+        r("core_coleslaw", "Healthy coleslaw with Greek-yogurt dressing", "🥬", setOf(SNACK), 110, 6.5, 16.0, 2.0, 5.0, 15,
+            "core vegetarian dairy low_cal high_fiber",
+            listOf(
+                i("Cabbage (badhakopi), shredded", 300.0, "g", 20, PRODUCE), i("Carrot", 2.0, "pc", 16, PRODUCE),
+                greekYogurt(100.0, 80), i("Lemon", 1.0, "pc", 5, PRODUCE), i("Mustard (paste)", 1.0, "tsp", 4, SPICE),
+                i("Black pepper", 1.0, "tsp", 2, SPICE)
+            ),
+            listOf(
+                "Shred the cabbage finely and grate the carrots.",
+                "Whisk the yogurt with lemon juice, mustard, salt and pepper.",
+                "Toss the vegetables in the dressing and chill 10 minutes."
+            )),
+        r("core_chicken_dumplings", "Steamed chicken & vegetable dumplings", "🥟", setOf(LUNCH, DINNER), 490, 37.0, 50.0, 14.0, 3.0, 50,
+            "core chicken gluten soy high_protein",
+            listOf(
+                i("Atta (whole-wheat flour, for wrappers)", 200.0, "g", 12, GRAINS), i("Chicken mince", 300.0, "g", 120, MEAT),
+                i("Carrot", 1.0, "pc", 8, PRODUCE), springOnion(), i("Garlic", 2.0, "clove", 2, PRODUCE),
+                i("Ginger paste", 1.0, "tsp", 3, SPICE), i("Soy sauce", 1.5, "tbsp", 10, SPICE), i("Sesame oil", 5.0, "ml", 10, SPICE)
+            ),
+            listOf(
+                "Knead the atta with water into a smooth dough; rest 15 minutes.",
+                "Mix the chicken with grated carrot, spring onion greens, garlic, ginger, soy sauce and sesame oil.",
+                "Roll small thin circles, fill each with a spoon of filling and pinch closed (about 20).",
+                "Steam on an oiled plate for 12–15 minutes; serve with a soy-vinegar-chilli dip."
+            )),
+        r("core_japanese_curry", "Chicken Japanese curry with vegetables & brown rice", "🍛", setOf(LUNCH, DINNER), 630, 38.0, 85.0, 16.0, 7.0, 50,
+            "core chicken gluten soy",
+            listOf(
+                i("Chicken thigh, boneless skinless", 300.0, "g", 120, MEAT), i("Onion", 2.0, "pc", 10, PRODUCE),
+                i("Carrot", 2.0, "pc", 16, PRODUCE), i("Potato", 1.0, "pc", 5, PRODUCE), i("Garlic", 2.0, "clove", 2, PRODUCE),
+                i("Ginger paste", 1.0, "tsp", 3, SPICE), i("Apple, grated", 0.5, "pc", 15, PRODUCE),
+                i("Curry powder", 2.0, "tbsp", 10, SPICE), i("Atta (to thicken)", 20.0, "g", 2, GRAINS),
+                i("Soy sauce", 1.0, "tbsp", 6, SPICE), i("Brown rice", 140.0, "g", 18, GRAINS), soyOil(15.0, 3)
+            ),
+            listOf(
+                "Start the brown rice in 2.5x water (about 30 minutes).",
+                "Brown the chicken pieces in the oil, then add sliced onion, garlic and ginger and cook until soft.",
+                "Stir in the atta and curry powder for 1 minute, then add carrot, potato, grated apple and 2½ cups water.",
+                "Simmer 20 minutes until thick and glossy, season with soy sauce and serve over the rice."
+            )),
+        r("core_tandoori_chicken", "Oven or air-fryer tandoori chicken", "🍗", setOf(LUNCH, DINNER), 430, 55.0, 10.0, 17.0, 1.5, 40,
+            "core chicken dairy spicy high_protein",
+            listOf(
+                i("Chicken legs & breast, skinless", 600.0, "g", 150, MEAT), i("Tok doi (plain yogurt)", 150.0, "g", 35, DAIRY),
+                i("Ginger-garlic paste", 1.0, "tbsp", 6, SPICE), i("Tandoori masala", 2.0, "tbsp", 15, SPICE),
+                i("Lemon", 1.0, "pc", 5, PRODUCE), mustardOil(10.0, 3), i("Onion rings & cucumber", 150.0, "g", 15, PRODUCE)
+            ),
+            listOf(
+                "Slash the chicken and rub with lemon juice and salt.",
+                "Mix the yogurt, ginger-garlic paste, tandoori masala and oil; coat the chicken and rest at least 1 hour.",
+                "Air-fry at 200 °C for 18–20 minutes, or bake at 220 °C for 25–30 minutes, turning once.",
+                "Serve with onion rings, cucumber and lemon wedges."
+            )),
+        r("core_miso_soup", "Miso soup with tofu & greens", "🍜", setOf(SNACK), 190, 18.0, 7.0, 9.0, 2.0, 15,
+            "core vegan vegetarian soy low_cal high_protein low_fodmap",
+            listOf(
+                i("White miso paste", 2.0, "tbsp", 55, OTHER), i("Firm tofu", 200.0, "g", 120, OTHER),
+                i("Spinach (palong) or bok choy", 100.0, "g", 15, PRODUCE), springOnion(), i("Ginger, sliced", 1.0, "tsp", 2, PRODUCE)
+            ),
+            listOf(
+                "Simmer 3 cups water with the ginger for 5 minutes.",
+                "Add cubed tofu and the greens; simmer 2 minutes.",
+                "Take off the heat and whisk in the miso (don't boil it after this).",
+                "Top with spring onion greens and serve hot."
+            )),
+        r("core_palak_paneer", "Lighter palak paneer with atta ruti", "🥬", setOf(LUNCH, DINNER), 475, 26.0, 35.0, 26.0, 9.0, 40,
+            "core vegetarian dairy gluten high_protein high_fiber",
+            listOf(
+                i("Spinach (palong)", 2.0, "bunch", 40, PRODUCE), i("Paneer", 150.0, "g", 90, DAIRY),
+                i("Onion", 1.0, "pc", 5, PRODUCE), i("Tomato", 1.0, "pc", 8, PRODUCE), i("Garlic", 3.0, "clove", 2, PRODUCE),
+                i("Ginger & green chilli", 1.0, "tbsp", 5, PRODUCE), i("Single cream (optional)", 2.0, "tbsp", 20, DAIRY),
+                i("Atta (for 2 ruti)", 80.0, "g", 6, GRAINS), i("Cumin & garam masala", 1.0, "tsp", 4, SPICE), soyOil(10.0, 2)
+            ),
+            listOf(
+                "Blanch the spinach 2 minutes, cool in cold water and blend with ginger and chilli.",
+                "Fry cumin, chopped onion and garlic in the oil until soft, then add tomato and cook down.",
+                "Stir in the spinach purée and garam masala, simmer 5 minutes, then add paneer cubes and the cream.",
+                "Serve with one thin atta ruti each."
+            )),
+        r("core_combo_tandoori", "Tandoori chicken, salsa salad & atta ruti", "🍽️", setOf(LUNCH, DINNER), 640, 56.0, 66.0, 15.0, 11.0, 50,
+            "core chicken dairy gluten spicy high_protein high_fiber",
+            listOf(
+                i("Chicken legs & breast, skinless", 500.0, "g", 125, MEAT), i("Tok doi (plain yogurt)", 120.0, "g", 28, DAIRY),
+                i("Ginger-garlic paste", 1.0, "tbsp", 6, SPICE), i("Tandoori masala", 2.0, "tbsp", 15, SPICE),
+                i("Tomato", 2.0, "pc", 16, PRODUCE), i("Cucumber", 1.0, "pc", 12, PRODUCE), i("Red onion", 1.0, "pc", 5, PRODUCE),
+                i("Coriander, lime & chilli", 1.0, "bunch", 10, PRODUCE), i("Lal atta (brown whole-wheat flour)", 140.0, "g", 10, GRAINS),
+                mustardOil(10.0, 3)
+            ),
+            listOf(
+                "Marinate the chicken in yogurt, ginger-garlic paste, tandoori masala, lemon and oil for an hour.",
+                "Air-fry at 200 °C for 18–20 minutes or bake at 220 °C for 25–30 minutes.",
+                "Dice tomato, cucumber and onion with coriander, lime, chilli and salt for the salsa.",
+                "Make 4 atta ruti on a dry tawa and serve everything together."
+            )),
+        r("core_combo_soup_tuna", "Lentil soup with tuna-salad brown toast", "🍲", setOf(LUNCH, DINNER), 385, 33.0, 42.0, 7.5, 8.0, 30,
+            "core fish dairy gluten high_protein high_fiber",
+            listOf(
+                i("Masoor dal (red lentils)", 80.0, "g", 12, GRAINS), i("Carrot", 1.0, "pc", 8, PRODUCE), i("Tomato", 1.0, "pc", 8, PRODUCE),
+                i("Ginger & cumin", 1.0, "tsp", 4, SPICE), springOnion(), i("Tuna in water", 1.0, "can", 250, OTHER),
+                greekYogurt(40.0, 32), i("Cucumber", 1.0, "pc", 12, PRODUCE), brownBread(2.0), infusedOil(10.0, 5)
+            ),
+            listOf(
+                "Simmer the lentils with diced carrot, tomato, ginger and cumin in 3 cups water for 20 minutes.",
+                "Mix the drained tuna with yogurt, diced cucumber, pepper and a little salt.",
+                "Toast the bread and top with the tuna salad.",
+                "Finish the soup with the oil, salt and spring onion greens; serve together."
+            )),
+        r("core_combo_dumpling_miso", "Chicken dumplings with miso soup", "🥟", setOf(LUNCH, DINNER), 470, 38.0, 40.0, 15.0, 3.0, 50,
+            "core chicken gluten soy high_protein",
+            listOf(
+                i("Atta (whole-wheat flour, for wrappers)", 140.0, "g", 9, GRAINS), i("Chicken mince", 250.0, "g", 100, MEAT),
+                i("Carrot", 1.0, "pc", 8, PRODUCE), springOnion(), i("Ginger paste", 2.0, "tsp", 5, SPICE),
+                i("Soy sauce", 1.0, "tbsp", 6, SPICE), i("White miso paste", 1.0, "tbsp", 28, OTHER), i("Firm tofu", 100.0, "g", 60, OTHER),
+                i("Spinach (palong)", 80.0, "g", 10, PRODUCE)
+            ),
+            listOf(
+                "Make a soft atta dough and rest it; mix the chicken with grated carrot, ginger, soy sauce and spring onion greens.",
+                "Roll small circles, fill and pinch closed (about 14), then steam 12–15 minutes.",
+                "Meanwhile simmer 2½ cups water with tofu cubes and spinach for 3 minutes.",
+                "Off the heat, whisk in the miso and serve the soup with the dumplings."
+            ))
+    )
+
+    val recipes: List<Recipe> = part1 + part2 + part3 + part4 + part5 + part6 + part7 + part8
 
     private val index: Map<String, Recipe> by lazy { recipes.associateBy { it.id } }
 
