@@ -15,22 +15,22 @@
   },
   "v2": {
     "raiyan": {
-      "versionCode": 6,
-      "versionName": "1.3.1",
-      "file": "CalTrack-Raiyan-1.3.1.ctu",
-      "sha256": "9260f6301b94f9b9b14e12bde7c9421c343240b4ae2d853726b7840099766d30",
-      "apkSha256": "c474fa8221183245bf8b84cfcd049ab4833f411ebedb863cd6c2150ce96468af",
-      "size": 1410318,
-      "notes": "Nudges can now be sent again after just 1 minute."
+      "versionCode": 7,
+      "versionName": "1.3.2",
+      "file": "CalTrack-Raiyan-1.3.2.ctu",
+      "sha256": "223b4f01d5137b022a7531bdb0d6bd440b1b50794e1cc93acc8dd5de42e850dc",
+      "apkSha256": "8adae117ef5ab442e82936c7b4f47f6311da5e3350d83ea8d725db8b29d453bd",
+      "size": 1484046,
+      "notes": "Sleep tracking, steps and health data from Samsung Health and Google Fit, shared to-do lists, a cheat meal day and fasting presets."
     },
     "afra": {
-      "versionCode": 6,
-      "versionName": "1.3.1",
-      "file": "CalTrack-Afra-1.3.1.ctu",
-      "sha256": "b01f8237b7148afb8c69693e6036b51e02cd3acffb3bf73cb9557bfbef2aebb9",
-      "apkSha256": "e4085aeb7398260f925be21802dbc5a8d600b2e44d4de32326210ff2e00f7ef1",
-      "size": 1410318,
-      "notes": "Nudges can now be sent again after just 1 minute."
+      "versionCode": 7,
+      "versionName": "1.3.2",
+      "file": "CalTrack-Afra-1.3.2.ctu",
+      "sha256": "2054037d344ead4bbfc2fa6fdee71881074f49054b38e3ab96d2d40e81f1790a",
+      "apkSha256": "7d3bc99bc0ebe39ede9d2aba87a6ed43e51bd79bbe1df0ba9d6647d5cabcc46e",
+      "size": 1484046,
+      "notes": "Sleep tracking, steps and health data from Samsung Health and Google Fit, shared to-do lists, a cheat meal day and fasting presets."
     }
   }
 }

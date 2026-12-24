@@ -89,13 +89,13 @@ jobs:
           pip install --quiet cryptography 2>/dev/null || python3 -m pip install --quiet --break-system-packages cryptography
           export CALTRACK_SYNC_KEY="$(openssl rand -base64 32)" CALTRACK_UPDATE_KEY="$(openssl rand -base64 32)"
           BUILD_DIR=b13 ./build.sh raiyan
-          BUILD_DIR=b131 VERSION_CODE=6 VERSION_NAME=1.3.1 ./build.sh raiyan
+          BUILD_DIR=b131 VERSION_CODE=999 VERSION_NAME=9.9.9 ./build.sh raiyan
           mkdir -p upd/good upd/bad
           M=$(python3 tools/encrypt-update.py b131/CalTrack-Raiyan.apk upd/good/CalTrack-Raiyan-1.3.1.ctu com.raiyan.caltrack.raiyan)
           python3 - "$M" <<'PY'
           import json, sys, hashlib
           m = json.loads(sys.argv[1])
-          def feed(sha): return {"raiyan": {"versionCode": 4, "versionName": "1.2.1"}, "v2": {"raiyan": {"versionCode": 6, "versionName": "1.3.1", "file": "CalTrack-Raiyan-1.3.1.ctu", "sha256": sha, "apkSha256": m["apkSha256"], "size": m["size"], "notes": "Test update"}}}
+          def feed(sha): return {"raiyan": {"versionCode": 4, "versionName": "1.2.1"}, "v2": {"raiyan": {"versionCode": 999, "versionName": "9.9.9", "file": "CalTrack-Raiyan-1.3.1.ctu", "sha256": sha, "apkSha256": m["apkSha256"], "size": m["size"], "notes": "Test update"}}}
           json.dump(feed(m["sha256"]), open("upd/good/version.json", "w"))
           b = bytearray(open("upd/good/CalTrack-Raiyan-1.3.1.ctu", "rb").read()); b[len(b) // 2] ^= 1
           open("upd/bad/CalTrack-Raiyan-1.3.1.ctu", "wb").write(b)

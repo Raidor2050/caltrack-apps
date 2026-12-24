@@ -91,7 +91,7 @@ object Fasting {
 
     /**
      * Meals that fit the window: breakfast only if the window opens before 11, lunch if it overlaps 11–16,
-     * a snack if it's at least 6 h long, dinner if it closes after 4 PM. Never empty.
+     * a snack if it's open at 4–5 PM, dinner if it's open at 5, 7 or 8 PM. Never empty.
      */
     fun meals(p: Person): List<MealType> {
         val w = window(p) ?: return MealType.values().toList()
@@ -101,7 +101,7 @@ object Fasting {
             when (m) {
                 MealType.BREAKFAST -> w.startHour < 11 && w.contains(w.startHour * 60)
                 MealType.LUNCH -> overlapsLunch
-                MealType.SNACK -> w.hours >= 6
+                MealType.SNACK -> w.contains(16 * 60) || w.contains(17 * 60)
                 MealType.DINNER -> w.contains(17 * 60) || w.contains(19 * 60) || w.contains(20 * 60)
             }
         }
@@ -203,6 +203,7 @@ object Fasting {
 object Cheat {
     fun dayOfWeek(epochDay: Long): Int = LocalDate.ofEpochDay(epochDay).dayOfWeek.value
     fun isCheatDay(p: Person, epochDay: Long): Boolean = dayOfWeek(epochDay) in p.cheatDays
+    fun isCheatMealDay(p: Person, epochDay: Long): Boolean = dayOfWeek(epochDay) in p.cheatMealDays && !isCheatDay(p, epochDay)
     /** A household cheat day: a cheat day for everyone in [people] (and at least two people). */
     fun isSharedCheatDay(people: Collection<Person>, epochDay: Long): Boolean =
         people.size > 1 && people.all { isCheatDay(it, epochDay) }

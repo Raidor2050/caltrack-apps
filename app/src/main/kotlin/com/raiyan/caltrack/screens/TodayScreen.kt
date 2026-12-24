@@ -115,6 +115,10 @@ object TodayScreen {
         c.add(sectionTitle(a, "You & ${partner0?.name ?: "your partner"} 💞"))
         c.add(guard("together card") { Together.card(a) } ?: View(a))
 
+        // To-do (own list + the shared day plan); tap opens the lists
+        c.add(sectionTitle(a, "To-do 📝", "All lists") { a.openTodo() })
+        c.add(guard("todo card") { TodoScreen.card(a) } ?: View(a))
+
         // Cook-off (shared cheat days)
         val cookTitle = sectionTitle(a, "Cook-off 🍳")
         val cookBox = vcol(a)
@@ -167,6 +171,31 @@ object TodayScreen {
         go.onClick = { MoveScreen.startRoutine(a) }
         duo.addView(moveCard, lpWeight().apply { marginStart = dp(a, 6) })
         c.add(duo)
+
+        // Sleep (the shown person's last night; tap opens the Sleep screen)
+        val sleepRow = hrow(a).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)); background = pillBg(withAlpha(p.plum, 0.10f), dpf(a, 20f)) }
+        sleepRow.addView(emojiBubble(a, "🌙", p.plum, 40))
+        val sleepTxt = vcol(a).apply { setPadding(dp(a, 12), 0, 0, 0) }
+        val sleepTitle = text(a, TextStyle.BODY_STRONG, p.ink); val sleepCap = text(a, TextStyle.CAPTION, p.inkSoft)
+        sleepTxt.addView(sleepTitle); sleepTxt.addView(sleepCap)
+        sleepRow.addView(sleepTxt, lpWeight())
+        sleepRow.addView(IconView(a, IconKind.CHEVRON_RIGHT, p.inkSoft), LinearLayout.LayoutParams(dp(a, 20), dp(a, 20)))
+        sleepRow.pressable(0.98f) { a.openSleep(sleepRow) }
+        c.add(sleepRow, 12)
+        fun renderSleep() = guard("sleep line") {
+            val pr = Store.activePerson
+            val mine = pr.id == com.raiyan.caltrack.Flavor.ME
+            val last = Sleep.lastNight(Store.sleep, pr.id)
+            val goal = Store.sleepGoalMin
+            sleepTitle.text = when {
+                last != null -> (if (mine) "Slept " else "${pr.name} slept ") + Sleep.label(last.second) + if (last.first != Dates.today()) " the night before" else " last night"
+                mine -> "How did you sleep?"
+                else -> "${pr.name} hasn't logged sleep yet"
+            }
+            val steps = Store.stepsFor(pr.id, Dates.today())?.steps ?: 0
+            sleepCap.text = (if (mine) (if (last == null) "Log last night in a tap" else "Goal ${Sleep.label(goal)}") else "Synced from ${pr.name}'s phone") +
+                (if (steps > 0) " · ${Fmt.int(steps.toFloat())} steps today" else "")
+        }
 
         // Tip
         val tip = TipsDb.tips[(Dates.today() % TipsDb.tips.size).toInt()]
@@ -230,6 +259,7 @@ object TodayScreen {
                 else "💞 ${partner.name}'s data synced " + ago(System.currentTimeMillis() - lastIn)
 
             renderFast()
+            renderSleep()
 
             // Cheat day
             guard("cheat banner") {

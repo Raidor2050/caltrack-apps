@@ -366,12 +366,16 @@ object Planner {
                 val eaters = people.filter { Nutrition.mealShare(it, meal) > 0f }
                 if (eaters.isEmpty()) { slotsLeft--; continue }
                 val cookOff = meal == MealType.DINNER && Cheat.isSharedCheatDay(eaters, day)
-                val shared = if (eaters.size > 1) pick(day, meal, eaters, cookOff) else null
+                // One cheat meal (dinner, or the last meal in the eating window) on a cheat-meal day.
+                val cheatMeal = !cookOff && eaters.any { p -> Cheat.isCheatMealDay(p, day) && meal == Fasting.meals(p).last() }
+                val fun_ = cookOff || cheatMeal
+                val shared = if (eaters.size > 1) pick(day, meal, eaters, fun_) else null
                 val chosen: List<Pair<Recipe, List<Person>>> =
-                    if (shared != null || eaters.size == 1) listOfNotNull((shared ?: pick(day, meal, eaters))?.let { it to eaters })
-                    else eaters.mapNotNull { p -> pick(day, meal, listOf(p))?.let { it to listOf(p) } }
+                    if (shared != null || eaters.size == 1) listOfNotNull((shared ?: pick(day, meal, eaters, fun_))?.let { it to eaters })
+                    else eaters.mapNotNull { p -> pick(day, meal, listOf(p), cookOff || (Cheat.isCheatMealDay(p, day) && meal == Fasting.meals(p).last()))?.let { it to listOf(p) } }
                 for ((r, group) in chosen) {
-                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet(), cookOff = cookOff && group.size > 1)
+                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet(), cookOff = cookOff && group.size > 1,
+                        cheatMeal = !cookOff && group.any { p -> Cheat.isCheatMealDay(p, day) && meal == Fasting.meals(p).last() })
                     out.add(slot)
                     lastUsed[r.id] = day
                     history.add(r.id)
@@ -395,7 +399,7 @@ object Planner {
         val recent = plan.map { it.recipeId }
         val ranked = candidates(slot.meal, group)
             .filter { it.id == slot.recipeId || it.id !in nearby }
-            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent, preferCore = !slot.cookOff) }.thenBy { it.id })
+            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent, preferCore = !slot.cookOff && !slot.cheatMeal) }.thenBy { it.id })
         if (ranked.size < 2 && ranked.firstOrNull()?.id == slot.recipeId) return null
         if (ranked.isEmpty()) return null
         val i = ranked.indexOfFirst { it.id == slot.recipeId }

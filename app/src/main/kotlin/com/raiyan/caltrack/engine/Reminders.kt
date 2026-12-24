@@ -28,7 +28,8 @@ data class ReminderPrefs(
     var quietStart: Int = 22,           // no reminders from quietStart..quietEnd (wraps midnight)
     var quietEnd: Int = 8,
     var partnerNudges: Boolean = true,  // show a notification when the partner sends a nudge
-    var fasting: Boolean = true         // fast start/end and eating-window reminders (when fasting is on)
+    var fasting: Boolean = true,        // fast start/end and eating-window reminders (when fasting is on)
+    var todos: Boolean = true           // "Next on your list" at the time of a to-do (own list and the shared day plan)
 )
 
 /**
@@ -37,7 +38,7 @@ data class ReminderPrefs(
  * at a time (no exact-alarm permission); the receiver posts and re-arms the next one.
  */
 object Reminders {
-    /** Activity extra on a reminder tap: "water", "log", "move" or "fast". */
+    /** Activity extra on a reminder tap: "water", "log", "move", "fast", "todo" or "todo:shared". */
     const val EXTRA_OPEN = "com.raiyan.caltrack.OPEN"
     const val CH_REMINDERS = "reminders"
     const val CH_NUDGES = "nudges"
@@ -56,7 +57,7 @@ object Reminders {
             waterEveryMin = s.getInt("waterEveryMin", d.waterEveryMin).coerceIn(60, 240), move = s.getBoolean("move", d.move),
             moveHour = s.getInt("moveHour", d.moveHour).coerceIn(0, 23), quietStart = s.getInt("quietStart", d.quietStart).coerceIn(0, 23),
             quietEnd = s.getInt("quietEnd", d.quietEnd).coerceIn(0, 23), partnerNudges = s.getBoolean("partnerNudges", d.partnerNudges),
-            fasting = s.getBoolean("fasting", d.fasting)
+            fasting = s.getBoolean("fasting", d.fasting), todos = s.getBoolean("todos", d.todos)
         )
     } catch (_: Throwable) { ReminderPrefs() }
 
@@ -68,7 +69,7 @@ object Reminders {
                 .putInt("waterEveryMin", p.waterEveryMin.coerceIn(60, 240)).putBoolean("move", p.move)
                 .putInt("moveHour", p.moveHour.coerceIn(0, 23)).putInt("quietStart", p.quietStart.coerceIn(0, 23))
                 .putInt("quietEnd", p.quietEnd.coerceIn(0, 23)).putBoolean("partnerNudges", p.partnerNudges)
-                .putBoolean("fasting", p.fasting).apply()
+                .putBoolean("fasting", p.fasting).putBoolean("todos", p.todos).apply()
         } catch (_: Throwable) {}
         reschedule(ctx)
     }
@@ -87,8 +88,10 @@ object Reminders {
             val now = System.currentTimeMillis()
             val st = dayState(now)
             val next = nextTimes(pr, Store.person(Flavor.ME), now, ZoneId.systemDefault(), st.first, st.second, st.third)
-                .firstOrNull { it.first > now + 30_000 } ?: return
-            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next.first, pi)
+                .firstOrNull { it.first > now + 30_000 }
+            val todo = todoTimes(pr, now).firstOrNull { it.first > now + 30_000 }
+            val at = listOfNotNull(next?.first, todo?.first).minOrNull() ?: return
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         } catch (_: Throwable) {}
     }
 
@@ -176,6 +179,20 @@ object Reminders {
                 if (fixed.none { kotlin.math.abs(it - mm) < 20 }) out.add(at(mm) to "water")
         }
         return out.filter { it.first > nowMillis }.sortedWith(compareBy<Pair<Long, String>> { it.first }.thenBy { priority(it.second) * -1 })
+    }
+
+    /** To-do reminder times for this phone's person (empty when reminders or the to-do toggle are off). */
+    fun todoTimes(prefs: ReminderPrefs, nowMillis: Long, zone: ZoneId = ZoneId.systemDefault()): List<Pair<Long, String>> =
+        if (!prefs.enabled || !prefs.todos) emptyList()
+        else runCatching { Todos.reminderTimes(Store.todos, Flavor.ME, nowMillis, zone) { isQuiet(prefs, it) } }.getOrDefault(emptyList())
+
+    /** Words for a to-do reminder: (title, text). */
+    fun todoPhrase(t: TodoItem, use24h: Boolean): Pair<String, String> {
+        val shared = t.list == Todos.SHARED
+        val time = t.timeMinutes?.let { " at " + Dates.clock(it, use24h) } ?: ""
+        val title = if (shared) "Next on your day plan 💞" else "Next on your list 📝"
+        val text = (if (shared) "Next on your day plan: " else "Next on your list: ") + t.title + time + if (t.note.isNotBlank()) "\n" + t.note.take(200) else ""
+        return title to text
     }
 
     private fun priority(kind: String) = when { kind.startsWith("fast:") -> 4; kind.startsWith("meal:") -> 3; kind == "move" -> 2; else -> 1 }
@@ -280,11 +297,29 @@ object Reminders {
                     }
                     sp.edit().putString("posted", (posted + due.map { "${it.second}@${it.first}" }).takeLast(12).joinToString(",")).apply()
                 }
+                // To-dos come on their own (several can be due at once), each once per due time.
+                try { postDueTodos(app, pr, now, sp) } catch (_: Throwable) {}
             }
         } catch (_: Throwable) {}
         try { Store.refreshWidget() } catch (_: Throwable) {}   // e.g. the widget's "Fasting · ends 12 PM" line
         reschedule(app)
     }
+
+    private fun postDueTodos(app: Context, pr: ReminderPrefs, now: Long, sp: android.content.SharedPreferences) {
+        val posted = (sp.getString("todoPosted", "") ?: "").split(",").filter { it.isNotBlank() }
+        val due = todoTimes(pr, now - 20 * 60_000L).filter { it.first <= now + 2 * 60_000L && "${it.second}@${it.first}" !in posted }.take(4)
+        if (due.isEmpty()) return
+        if (canPost(app)) for ((_, kind) in due) {
+            val t = Store.todo(kind.removePrefix(Todos.KIND)) ?: continue
+            val (title, text) = todoPhrase(t, Store.settings.use24h)
+            post(app, CH_REMINDERS, 6000 + (t.id.hashCode() and 0xfff), title, text, if (t.list == Todos.SHARED) OPEN_TODO_SHARED else OPEN_TODO, null)
+        }
+        sp.edit().putString("todoPosted", (posted + due.map { "${it.second}@${it.first}" }).takeLast(40).joinToString(",")).apply()
+    }
+
+    /** [EXTRA_OPEN] values for to-do taps: the to-do screen on "Mine" / on "Together". */
+    const val OPEN_TODO = "todo"
+    const val OPEN_TODO_SHARED = "todo:shared"
 
     /** Right after "Start fast now": "Your fast has started" (respects the toggles, not quiet hours: it's their own tap). */
     fun fastStarted(ctx: Context, endsAt: Long) {
