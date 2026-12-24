@@ -64,13 +64,31 @@ tap() {
     if xy=$(find_node "$pat"); then adb shell input tap $xy; sleep 1.2; return 0; fi
     adb shell input swipe 540 1700 540 700 350; sleep 0.8
   done
-  log "no element matching /$pat/"; show "$pat"; return 1
+  log "no element matching /$pat/"; show "$pat"; screen_text | grep -q "isn't responding" && anr_dump "notfound"; return 1
 }
 scroll_top() { for _ in 1 2 3 4; do adb shell input swipe 540 600 540 1800 250; done; sleep 0.5; }
 allow_dialogs() { for _ in 1 2; do dump; xy=$(find_node '^(Allow|ALLOW|While using the app)$') && { adb shell input tap $xy; sleep 1; }; done; true; }
 launch() { adb shell am force-stop "$1"; adb shell am start -W -n "$1/com.raiyan.caltrack.MainActivity" >/dev/null 2>&1 || adb shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; allow_dialogs; }
 alive() { adb shell pidof "$1" >/dev/null 2>&1; }
 
+# Java stacks of both apps (SIGQUIT -> /data/anr), main thread printed to the log. Needs a rootable image (google_apis).
+ANR_DUMPS=0
+anr_dump() {
+  [ $ANR_DUMPS -ge 4 ] && return 0; ANR_DUMPS=$((ANR_DUMPS + 1))
+  for p in $PR $PA; do pid=$(adb shell pidof "$p" 2>/dev/null | tr -d '\r'); [ -n "$pid" ] && adb shell kill -3 $pid 2>/dev/null; done
+  sleep 4
+  adb shell 'cat /data/anr/* 2>/dev/null' > "$OUT/anr-$1.txt" 2>/dev/null
+  log "stack dump ($1): $(wc -l < "$OUT/anr-$1.txt") lines"
+  python3 - "$OUT/anr-$1.txt" <<'PY'
+import sys, re
+txt = open(sys.argv[1], errors='replace').read()
+for block in re.split(r'(?=----- pid \d+ at )', txt):
+    m = re.search(r'Cmd line: (com\.raiyan\.\S+)', block)
+    if not m: continue
+    t = re.search(r'\n"main".*?(?=\n\n)', block, re.S)
+    print("=== main thread of", m.group(1)); print((t.group(0) if t else "(no main thread)")[:6000])
+PY
+}
 crash_count() { adb logcat -d 2>/dev/null | grep -cE "FATAL EXCEPTION|ANR in com\.raiyan" || true; }
 save_logcat() { adb logcat -d -v threadtime > "$OUT/logcat-$1.txt" 2>/dev/null || true; }
 extract_crashes() { # prints every crash block (FATAL EXCEPTION .. end of AndroidRuntime lines)
@@ -83,6 +101,7 @@ onboard() {
   for step in $(seq 1 12); do
     allow_dialogs
     dump "onboard-$who-$step"; show "$who setup $step"
+    if screen_text | grep -q "isn't responding"; then fail "$who: ANR dialog during setup"; anr_dump "$who-setup"; xy=$(find_node '^Wait$') && adb shell input tap $xy; sleep 3; continue; fi
     if find_node '^Today$' >/dev/null && ! find_node '^(Next|Start|Continue|Get started|Let.s go|Done|Skip)$' >/dev/null; then log "$who: setup done"; return 0; fi
     local xy
     if xy=$(find_node '^(Start|Get started|Let.s go|Done|Finish)$'); then adb shell input tap $xy
@@ -106,6 +125,7 @@ adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 # let the freshly booted emulator settle (Play services etc.) so boot-time ANRs aren't blamed on the app
 for i in $(seq 1 24); do L=$(adb shell cat /proc/loadavg | cut -d' ' -f1); log "load $L"; awk "BEGIN{exit !($L < 4)}" && break; sleep 10; done
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
 adb shell input keyevent 3; sleep 2; adb logcat -c
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
@@ -120,8 +140,10 @@ if [ "$MODE" = repro121 ]; then
   sleep 3; dump r3-code; shot r3-code
   CODE=$(grep -oE '[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}' "$OUT/ui.xml" | head -1)
   log "pairing code on Raiyan's screen: ${CODE:-<none>}"; echo "${CODE:-}" > "$OUT/code.txt"
+  alive $PR || log "Raiyan's app died after 'Create a pairing code'"
+  [ -n "$CODE" ] || { CODE=ABCD-EFGH-JKMN-PQRS; log "no code on screen (app crashed?): Afra joins with $CODE instead"; }
   launch $PA; onboard $PA afra; open_profiles; shot a1-profiles
-  for i in 1 2 3 4 5 6; do dump; xy=$(find_node "code" android.widget.EditText) && break; adb shell input swipe 540 1700 540 900 300; sleep 0.8; done
+  for i in 1 2 3 4 5 6; do dump; xy=$(find_node "code" android.widget.EditText) && break; xy=$(find_node "^" android.widget.EditText | tail -1) && [ -n "$xy" ] && has "Pair with this code" && break; xy=""; adb shell input swipe 540 1700 540 900 300; sleep 0.8; done
   if [ -n "${xy:-}" ] && [ -n "$CODE" ]; then adb shell input tap $xy; sleep 0.5; adb shell input text "$CODE"; adb shell input keyevent 111; sleep 0.8
     tap 'Pair with this code|^Join$' 3 || fail "no Join button"
   else fail "couldn't find the code field or the code"; fi
@@ -186,6 +208,7 @@ for p in $PR $PA; do
   adb shell monkey -p "$p" --throttle 50 -s 42 --pct-syskeys 0 --ignore-security-exceptions 3000 > "$OUT/monkey-$p.txt" 2>&1 || fail "monkey reported a problem in $p"
   grep -E "CRASH|ANR" "$OUT/monkey-$p.txt" | head -5
 done
+grep -qE "ANR in com\.raiyan" <(adb logcat -d 2>/dev/null) && anr_dump final
 save_logcat full; extract_crashes > "$OUT/crashes.txt"
 grep -qE "FATAL EXCEPTION|ANR in com\.raiyan" "$OUT/crashes.txt" && fail "crash/ANR in logcat (see crashes.txt)"
 { echo "## Emulator full run"; for f in "${FAILS[@]}"; do echo "- FAIL: $f"; done; [ ${#FAILS[@]} = 0 ] && echo "All checks passed";
