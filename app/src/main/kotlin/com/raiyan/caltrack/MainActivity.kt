@@ -242,7 +242,10 @@ class MainActivity : Activity() {
         val h = com.raiyan.caltrack.engine.Health
         val n = h.granted(this).size
         if (n == 0) {
-            Snack.show(this, "Not connected. You can connect any time from the Sleep screen.", "🌙")
+            // Some phones answer the request without showing Health Connect's screen: offer CalTrack's page in Health Connect instead.
+            Snack.show(this, "Not connected yet. Turn CalTrack on in Health Connect.", "🌙", "Open") {
+                if (!h.openSettings(this)) Snack.show(this, "Open Settings → Health Connect → App permissions → CalTrack", "⚙️")
+            }
             return
         }
         Snack.show(this, "Connected. Reading your health data…", "⌚", 1800L)

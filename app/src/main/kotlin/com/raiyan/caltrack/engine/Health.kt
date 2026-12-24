@@ -22,7 +22,7 @@ object Health {
         "android.permission.health.READ_EXERCISE", "android.permission.health.READ_WEIGHT",
         "android.permission.health.READ_HEART_RATE")
     const val REQ = 44
-    const val REFRESH_MS = 30 * 60_000L
+    const val REFRESH_MS = 5 * 60_000L
     const val DAYS = 14
     private const val PREFS = "caltrack_health"
 
@@ -46,6 +46,13 @@ object Health {
     fun lastSummary(ctx: Context): String = sp(ctx).getString("summary", "") ?: ""
     /** The last read found nothing at all (likely no app shares into Health Connect yet). */
     fun lastEmpty(ctx: Context): Boolean = sp(ctx).getBoolean("empty", false)
+    /** The last error Health Connect gave (empty when the last read worked). */
+    fun lastError(ctx: Context): String = sp(ctx).getString("error", "") ?: ""
+    /** Opens Samsung Health, where its Health Connect sharing is switched on. */
+    fun openSamsungHealth(a: Activity): Boolean = runCatching {
+        val i = a.packageManager.getLaunchIntentForPackage("com.sec.android.app.shealth") ?: return false
+        a.startActivity(i); true
+    }.getOrDefault(false)
 
     /** Opens Health Connect's own permission screen (Android 14 shows it for these permissions). */
     fun request(a: Activity): Boolean = runCatching {
@@ -81,7 +88,10 @@ object Health {
         val perms = granted(app)
         runCatching {
             exec.execute {
+                Hc.lastError = null
                 val r = runCatching { Hc.readAll(app, me, kg, perms, now) }.getOrNull()
+                runCatching { sp(app).edit().putString("error", Hc.lastError ?: "").apply() }
+                if (r == null) runCatching { sp(app).edit().putLong("lastRead", 0L).apply() }   // try again on the next open
                 main.post {
                     running = false
                     val summary = if (r == null) null else runCatching { applyResult(app, r) }.getOrNull()
@@ -122,6 +132,21 @@ object Health {
 /** Health Connect calls (API 34 classes): only touched after [Health.sdkOk]. */
 private object Hc {
     private val direct = java.util.concurrent.Executor { it.run() }
+    @Volatile var lastError: String? = null
+
+    /** Steps per local day from the raw records, when the aggregate comes back empty (for example when the source app
+     *  isn't in Health Connect's priority list yet). Per day, the source with the most steps wins, so a phone and a
+     *  watch counting the same walk aren't added together. */
+    private fun stepsFromRecords(m: android.health.connect.HealthConnectManager, start: java.time.Instant, end: java.time.Instant): Map<Long, Long> {
+        val zone = java.time.ZoneId.systemDefault()
+        val bySource = HashMap<Long, HashMap<String, Long>>()
+        for (r in read(m, android.health.connect.datatypes.StepsRecord::class.java, start, end)) {
+            val day = r.startTime.atZone(zone).toLocalDate().toEpochDay()
+            val src = r.metadata.dataOrigin.packageName ?: "?"
+            val d = bySource.getOrPut(day) { HashMap() }; d[src] = (d[src] ?: 0L) + r.count
+        }
+        return bySource.mapValues { it.value.values.maxOrNull() ?: 0L }
+    }
 
     fun manager(ctx: Context): android.health.connect.HealthConnectManager? =
         ctx.getSystemService(android.health.connect.HealthConnectManager::class.java)
@@ -139,7 +164,7 @@ private object Hc {
             var res: android.health.connect.ReadRecordsResponse<T>? = null
             m.readRecords(b.build(), direct, object : android.os.OutcomeReceiver<android.health.connect.ReadRecordsResponse<T>, android.health.connect.HealthConnectException> {
                 override fun onResult(r: android.health.connect.ReadRecordsResponse<T>) { res = r; latch.countDown() }
-                override fun onError(e: android.health.connect.HealthConnectException) { latch.countDown() }
+                override fun onError(e: android.health.connect.HealthConnectException) { lastError = e.message ?: "error ${e.errorCode}"; latch.countDown() }
             })
             if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) break
             val r = res ?: break
@@ -164,7 +189,7 @@ private object Hc {
                     runCatching { for (g in r) { val v = g.get(type) ?: continue; out[g.startTime.toLocalDate().toEpochDay()] = v } }
                     latch.countDown()
                 }
-                override fun onError(e: android.health.connect.HealthConnectException) { latch.countDown() }
+                override fun onError(e: android.health.connect.HealthConnectException) { lastError = e.message ?: "error ${e.errorCode}"; latch.countDown() }
             })
         latch.await(20, java.util.concurrent.TimeUnit.SECONDS)
         return out
@@ -200,7 +225,10 @@ private object Hc {
             }
         }, emptyList())
 
-        val steps = if (!has("READ_STEPS")) emptyMap() else safe({ perDay(m, android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL, today - Health.DAYS + 1, today) }, emptyMap())
+        val steps = if (!has("READ_STEPS")) emptyMap() else safe({
+            val agg = perDay(m, android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL, today - Health.DAYS + 1, today)
+            if (agg.values.any { it > 0L }) agg else stepsFromRecords(m, start, end).filterKeys { it in (today - Health.DAYS + 1)..today }.ifEmpty { agg }
+        }, emptyMap())
         val hr = if (!has("READ_HEART_RATE")) emptyMap() else safe({ perDay(m, android.health.connect.datatypes.HeartRateRecord.BPM_AVG, today - 6, today) }, emptyMap())
         val days = (steps.keys + hr.keys).toSortedSet()
         val stepDays = days.map { d -> StepsDay(me, d, (steps[d] ?: 0L).coerceIn(0L, 200_000L).toInt(), (hr[d] ?: 0L).coerceIn(0L, 250L).toInt()) }

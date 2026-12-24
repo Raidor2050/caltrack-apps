@@ -158,6 +158,9 @@ object SleepScreen {
         if (!Health.connected(a)) {
             card.addView(listRow(a, "🔗", "Connect health data", "Bring in sleep, steps, workouts, weight and heart rate", p.plum,
                 IconView(a, IconKind.CHEVRON_RIGHT, p.inkSoft)) { HealthOffer.show(a) })
+            val alt = text(a, TextStyle.BODY_STRONG, p.inkSoft, "No permission screen? Turn CalTrack on in Health Connect →").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
+            alt.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect → App permissions → CalTrack", "⚙️") }
+            card.addView(alt)
             return
         }
         val today = Dates.today()
@@ -175,7 +178,14 @@ object SleepScreen {
         val last = Health.lastRead(a)
         val sum = Health.lastSummary(a)
         if (last > 0L) card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Last checked ${clockLabel(last)}" + if (sum.isNotEmpty()) " · $sum" else ""), lpMatch(4, a))
-        if (Health.lastEmpty(a)) card.addView(text(a, TextStyle.CAPTION, p.ink, HealthOffer.HOW_TO_SHARE), lpMatch(8, a))
+        val err = Health.lastError(a)
+        if (err.isNotEmpty()) card.addView(text(a, TextStyle.CAPTION, p.coral, "Health Connect said: $err"), lpMatch(6, a))
+        if (Health.lastEmpty(a) || (st == null || st.steps == 0)) {
+            card.addView(text(a, TextStyle.CAPTION, p.ink, HealthOffer.HOW_TO_SHARE), lpMatch(8, a))
+            val sh = text(a, TextStyle.BODY_STRONG, p.plum, "Open Samsung Health →").apply { setPadding(0, dp(a, 10), 0, dp(a, 2)) }
+            sh.pressable(0.96f) { if (!Health.openSamsungHealth(a)) Snack.show(a, "Samsung Health isn't on this phone", "⌚") }
+            card.addView(sh)
+        }
         val manage = text(a, TextStyle.BODY_STRONG, p.inkSoft, "Change what's shared").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
         manage.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect to change access", "⚙️") }
         card.addView(manage)
@@ -184,8 +194,8 @@ object SleepScreen {
 
 /** The friendly ask before Health Connect's own permission screen. */
 object HealthOffer {
-    const val HOW_TO_SHARE = "Nothing has come in yet. In Samsung Health: Settings → Health Connect → allow sharing. " +
-        "In Google Fit: Profile → Settings → Sync with Health Connect. Then come back here."
+    const val HOW_TO_SHARE = "Samsung Health only shares once you allow it: open Samsung Health → ☰ or ⋮ → Settings → Health Connect, " +
+        "and turn on Steps, Sleep, Exercise and Weight. In Google Fit: Profile → Settings → Sync with Health Connect. Then tap Refresh."
 
     fun show(a: MainActivity) {
         val p = a.pal
