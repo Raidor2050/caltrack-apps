@@ -1,0 +1,5 @@
+      1 slow refresh 97ms in TodayScreen
+      1 slow refresh 96ms in TodayScreen
+      1 slow refresh 94ms in TodayScreen
+      1 slow refresh 114ms in TodayScreen
+      1 slow refresh 105ms in TodayScreen
