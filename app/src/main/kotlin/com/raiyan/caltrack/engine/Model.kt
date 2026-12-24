@@ -35,6 +35,8 @@ data class Person(
     var eatEndHour: Int = 20,
     /** Cheat days as java.time.DayOfWeek values (1 Mon .. 7 Sun). */
     var cheatDays: Set<Int> = emptySet(),
+    /** Days with one cheat meal (dinner), as DayOfWeek values. */
+    var cheatMealDays: Set<Int> = emptySet(),
     /** The fast as it really happened: when the current/last fast was started and ended (0 = never). */
     var fastStartedAt: Long = 0L,
     var fastEndedAt: Long = 0L,
@@ -53,6 +55,7 @@ data class Person(
         .put("conditions", conditions.toJsonArray())
         .put("fastEnabled", fastEnabled).put("eatStartHour", eatStartHour).put("eatEndHour", eatEndHour)
         .put("cheatDays", JSONArray().also { a -> cheatDays.sorted().forEach { a.put(it) } })
+        .put("cheatMealDays", JSONArray().also { a -> cheatMealDays.sorted().forEach { a.put(it) } })
         .put("fastStartedAt", fastStartedAt).put("fastEndedAt", fastEndedAt)
         .put("fastLog", JSONArray().also { a -> fastLog.forEach { a.put(it.toJson()) } })
 
@@ -79,6 +82,9 @@ data class Person(
             fastEnabled = o.optBoolean("fastEnabled", false),
             eatStartHour = o.optInt("eatStartHour", 12).coerceIn(0, 23), eatEndHour = o.optInt("eatEndHour", 20).coerceIn(0, 23),
             cheatDays = o.optJSONArray("cheatDays").let { a ->
+                if (a == null) emptySet() else (0 until a.length()).map { a.optInt(it, 0) }.filter { it in 1..7 }.toSet()
+            },
+            cheatMealDays = o.optJSONArray("cheatMealDays").let { a ->
                 if (a == null) emptySet() else (0 until a.length()).map { a.optInt(it, 0) }.filter { it in 1..7 }.toSet()
             },
             fastStartedAt = o.optLong("fastStartedAt", 0L).coerceAtLeast(0L), fastEndedAt = o.optLong("fastEndedAt", 0L).coerceAtLeast(0L),
@@ -196,12 +202,14 @@ data class PlanSlot(
     /** Stable identity: day + meal + who. Swapping the recipe keeps the id. */
     var id: String = slotId(epochDay, meal, personIds),
     /** A household cheat-day dinner: each person cooks a dish and rates the other's (see CookOff). */
-    var cookOff: Boolean = false
+    var cookOff: Boolean = false,
+    /** The one cheat meal on a cheat-meal day: any fun dish. */
+    var cheatMeal: Boolean = false
 ) {
     val shared: Boolean get() = personIds.size > 1
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("day", epochDay).put("meal", meal.name)
-        .put("recipeId", recipeId).put("personIds", personIds.toJsonArray()).put("cooked", cooked).put("cookOff", cookOff)
+        .put("recipeId", recipeId).put("personIds", personIds.toJsonArray()).put("cooked", cooked).put("cookOff", cookOff).put("cheatMeal", cheatMeal)
 
     companion object {
         fun slotId(day: Long, meal: MealType, ids: Set<String>) = "$day-${meal.name}-${ids.sorted().joinToString("+")}"
@@ -209,7 +217,7 @@ data class PlanSlot(
             val ids = o.optJSONArray("personIds").toStringSet()
             val day = o.getLong("day"); val meal = mealOf(o.optString("meal"))
             return PlanSlot(day, meal, o.getString("recipeId"), ids, o.optBoolean("cooked"), o.optString("id", slotId(day, meal, ids)),
-                o.optBoolean("cookOff", false))
+                o.optBoolean("cookOff", false), o.optBoolean("cheatMeal", false))
         }
     }
 }

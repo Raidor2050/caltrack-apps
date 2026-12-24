@@ -135,6 +135,7 @@ object PlanScreen {
         val r = RecipeDb.byId(slot.recipeId) ?: return View(a)
         val chips = hrow(a)
         if (slot.cookOff) chips.addView(badge(a, "🍳 Cook-off", darken(p.sun, 0.35f)), lpWrap(a).apply { marginEnd = dp(a, 6) })
+        if (slot.cheatMeal) chips.addView(badge(a, "🍕 Cheat meal", darken(p.coral, 0.25f)), lpWrap(a).apply { marginEnd = dp(a, 6) })
         if ("core" in r.tags) chips.addView(badge(a, "🏡 Our staple", darken(p.rose, 0.1f)))
         val people = Store.people
         val card = Card(a, padDp = 14f)

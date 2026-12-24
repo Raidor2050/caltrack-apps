@@ -121,6 +121,7 @@ class MainActivity : Activity() {
             "log" -> root().post { LogFlow.openChooser(this) }
             "camera" -> root().post { LogFlow.startWithCamera(this) }
             "water" -> root().post { openWater() }
+            "todo" -> root().post { runCatching { openTodo() } }
         }
         i.removeExtra("open")
         // reminder notification taps (Reminders.EXTRA_OPEN)
@@ -134,6 +135,8 @@ class MainActivity : Activity() {
                         "log" -> LogFlow.openChooser(this)
                         "move" -> showTab(3)
                         "fast" -> openFast()
+                        com.raiyan.caltrack.engine.Reminders.OPEN_TODO -> openTodo(TodoScreen.MINE)
+                        com.raiyan.caltrack.engine.Reminders.OPEN_TODO_SHARED -> openTodo(TodoScreen.TOGETHER)
                     }
                 }
             }
@@ -163,6 +166,7 @@ class MainActivity : Activity() {
         val prefs = togetherPrefs()
         if (prefs.getBoolean("intro_shown", false)) return
         prefs.edit().putBoolean("intro_shown", true).apply()
+        introThisSession = true
         runCatching { showTogetherIntro() }
     }
 
@@ -219,6 +223,7 @@ class MainActivity : Activity() {
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == com.raiyan.caltrack.engine.Health.REQ) { onHealthPermissions(); return }
         if (requestCode != REQ_NOTIF) return
         val ok = grantResults.isNotEmpty() && grantResults[0] == android.content.pm.PackageManager.PERMISSION_GRANTED
         runCatching { com.raiyan.caltrack.engine.Reminders.reschedule(this) }
@@ -232,6 +237,23 @@ class MainActivity : Activity() {
     }
 
     private fun root() = window.decorView
+
+    private fun onHealthPermissions() {
+        val h = com.raiyan.caltrack.engine.Health
+        val n = h.granted(this).size
+        if (n == 0) {
+            Snack.show(this, "Not connected. You can connect any time from the Sleep screen.", "🌙")
+            return
+        }
+        Snack.show(this, "Connected. Reading your health data…", "⌚", 1800L)
+        Store.changed()   // the Sleep screen's health card switches to "Connected" straight away
+        h.refresh(this, force = true) { msg ->
+            if (isFinishing) return@refresh
+            Store.changed()
+            if (msg != null) Snack.show(this, msg, "⌚", 2600L)
+            if (h.lastEmpty(this)) Snack.show(this, "Nothing in Health Connect yet. Open Samsung Health or Google Fit → Settings → Health Connect and allow sharing.", "💡", 6000L)
+        }
+    }
 
     fun showTab(i: Int, first: Boolean = false) {
         tab = i
@@ -253,6 +275,21 @@ class MainActivity : Activity() {
     fun openWater(origin: android.view.View? = null) = nav.push(WaterScreen.build(this), if (origin != null) Transition.CONTAINER else Transition.SHARED_AXIS, origin)
     fun openProfiles() = nav.push(ProfileScreen.build(this))
     fun openFast() = nav.push(FastScreen.build(this))
+    /** The to-do lists (segment [TodoScreen.MINE], [TodoScreen.PARTNER] or [TodoScreen.TOGETHER]). */
+    fun openTodo(segment: Int = TodoScreen.MINE, origin: android.view.View? = null) =
+        nav.push(TodoScreen.build(this, segment), if (origin != null) Transition.CONTAINER else Transition.SHARED_AXIS, origin)
+    fun openSleep(origin: android.view.View? = null) = nav.push(SleepScreen.build(this), if (origin != null) Transition.CONTAINER else Transition.SHARED_AXIS, origin)
+
+    /** Once, on a later start than the reminders intro (never during setup): the Health Connect offer (Android 14+). */
+    private var introThisSession = false
+    private fun maybeOfferHealth() {
+        if (isFinishing || !Store.settings.onboarded || introThisSession) return
+        if (!togetherPrefs().getBoolean("intro_shown", false)) return
+        val h = com.raiyan.caltrack.engine.Health
+        if (h.offered(this) || !h.sdkOk()) return
+        if (!runCatching { h.available(this) && !h.connected(this) }.getOrDefault(false)) { runCatching { h.markOffered(this) }; return }
+        runCatching { HealthOffer.show(this) }
+    }
 
     @Deprecated("Activity back handling for API 26+")
     override fun onBackPressed() {
@@ -323,6 +360,12 @@ class MainActivity : Activity() {
         super.onResume()
         runCatching { com.raiyan.caltrack.engine.Nudges.addListener(nudgeListener) }
         if (Store.settings.onboarded) root().postDelayed({ if (!isFinishing) nudgeListener() }, 600L)
+        // Health Connect: fresh sleep and steps at most every 30 minutes; the one-time offer on a later start.
+        if (Store.settings.onboarded) root().postDelayed({
+            if (isFinishing) return@postDelayed
+            runCatching { com.raiyan.caltrack.engine.Health.refresh(this) }
+            runCatching { maybeOfferHealth() }
+        }, 1500L)
         val s = com.raiyan.caltrack.engine.Sync
         window.decorView.postDelayed({
             if (!isFinishing) runCatching { if (s.isPaired(this) && System.currentTimeMillis() - s.lastSent(this) > 120_000) s.syncNow(this) }

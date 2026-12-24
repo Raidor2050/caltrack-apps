@@ -358,6 +358,11 @@ object Sync {
             .put("cookOffs", arr(Store.cookOffs.filter { it.epochDay >= fromDay && (it.dishes.containsKey(me) || it.ratings.containsKey(me)) }) { it.toJsonFor(me) })
             // Recent nudges ride along too, in case the instant message was missed.
             .put("nudges", arr(Store.nudges.filter { it.from == me && now - it.at < Nudges.MAX_AGE_MS }) { it.toJson(includeLocal = false) })
+            .put("sleep", arr(Store.sleep.filter { it.personId == me && it.endMillis >= from }) { it.toJson() })
+            .put("steps", arr(Store.steps.filter { it.personId == me && it.epochDay >= fromDay }) { it.toJson() })
+            // To-dos: this phone's own list (wholesale on the other side) and the shared day plan with its tombstones (merged per item).
+            .put("todos", arr(Store.todos.filter { it.list == me && !it.deleted }) { it.toJson() })
+            .put("sharedTodos", arr(Store.todos.filter { it.list == Todos.SHARED }) { it.toJson() })
         return Captured(o, arr(Store.plan) { it.toJson() }, arr(Store.groceries) { it.toJson() }, now)
     }
 
@@ -386,6 +391,9 @@ object Sync {
         val pid = Flavor.PARTNER
         try { Store.replacePartnerData(pid, s.fromDay, s.log, s.water, s.workouts, s.weights, s.person, s.goals, s.expenses, "$pid:") } catch (_: Throwable) {}
         try { s.cookOffs?.let { Store.mergePartnerCookOffs(pid, s.fromDay, it) } } catch (_: Throwable) {}
+        try { Store.replacePartnerHealth(pid, s.fromDay, s.sleep, s.steps) } catch (_: Throwable) {}
+        try { Store.replacePartnerTodos(pid, s.todos) } catch (_: Throwable) {}
+        try { Store.mergeSharedTodos(s.sharedTodos) } catch (_: Throwable) {}
         val p = sp(ctx); val ed = p.edit()
         try {
             if (s.plan != null && Merge.takeTheirs(s.planTs, p.getLong("planTs", 0L))) {
@@ -554,7 +562,9 @@ object Sync {
         val log: List<LogEntry>?, val water: List<WaterEntry>?, val workouts: List<WorkoutEntry>?, val weights: List<WeightEntry>?,
         val goals: List<Goal>?, val expenses: List<Expense>?, val cookOffs: List<CookOff>?,
         val planTs: Long, val plan: List<PlanSlot>?, val grocTs: Long, val groceries: List<GroceryItem>?, val budget: Int,
-        val nudges: List<Nudge>?
+        val nudges: List<Nudge>?,
+        val sleep: List<SleepEntry>? = null, val steps: List<StepsDay>? = null,
+        val todos: List<TodoItem>? = null, val sharedTodos: List<TodoItem>? = null
     )
 
     /** Decoding and merge decisions. Garbage never throws: it's null, or dropped item by item. */
@@ -575,7 +585,7 @@ object Sync {
             activity = fin(p.activity, 1.2f, 1.9f, 1.375f), fitnessLevel = p.fitnessLevel.coerceIn(1, 3),
             waterGoalMl = p.waterGoalMl?.takeIf { it in 500..8000 }, kcalTargetOverride = p.kcalTargetOverride?.takeIf { it in 800..6000 },
             eatStartHour = p.eatStartHour.coerceIn(0, 23), eatEndHour = p.eatEndHour.coerceIn(0, 23),
-            cheatDays = p.cheatDays.filter { it in 1..7 }.toSet(),
+            cheatDays = p.cheatDays.filter { it in 1..7 }.toSet(), cheatMealDays = p.cheatMealDays.filter { it in 1..7 }.toSet(),
             fastStartedAt = p.fastStartedAt.takeIf { it > 0L && it < System.currentTimeMillis() + 2 * DAY_MS } ?: 0L,
             fastEndedAt = p.fastEndedAt.takeIf { it > 0L && it < System.currentTimeMillis() + 2 * DAY_MS } ?: 0L,
             fastLog = p.fastLog.filter { it.end < System.currentTimeMillis() + 2 * DAY_MS }.sortedBy { it.start }.takeLast(FastRecord.KEEP)
@@ -604,6 +614,7 @@ object Sync {
                         if (!pj.has("conditions")) it.conditions = known?.conditions ?: emptySet()
                         if (!pj.has("fastEnabled") && known != null) { it.fastEnabled = known.fastEnabled; it.eatStartHour = known.eatStartHour; it.eatEndHour = known.eatEndHour }
                         if (!pj.has("cheatDays") && known != null) it.cheatDays = known.cheatDays
+                        if (!pj.has("cheatMealDays") && known != null) it.cheatMealDays = known.cheatMealDays
                         if (!pj.has("fastLog") && known != null) { it.fastStartedAt = known.fastStartedAt; it.fastEndedAt = known.fastEndedAt; it.fastLog = known.fastLog }
                     }.takeIf { it.id == partner }?.let { sanitizePerson(it) }
                 } catch (_: Throwable) { null }
@@ -627,9 +638,16 @@ object Sync {
                 grocTs = o.optLong("grocTs", 0L),
                 groceries = list("groceries") { GroceryItem.fromJson(it).takeIf { g -> g.name.isNotBlank() }?.let { g -> g.copy(qty = fin(g.qty, 0f, 100_000f, 1f), priceBdt = g.priceBdt.coerceIn(0, 10_000_000)) } }?.distinctBy { it.key },
                 budget = o.optInt("budget", 0),
-                nudges = list("nudges") { decodeNudge(it, partner, me, now) }
+                nudges = list("nudges") { decodeNudge(it, partner, me, now) },
+                sleep = list("sleep") { SleepEntry.fromJson(it).takeIf { e -> e.personId == partner && ok(e.endMillis) && Sleep.valid(e.startMillis, e.endMillis) } }?.distinctBy { it.id },
+                steps = list("steps") { StepsDay.fromJson(it).takeIf { d -> d.personId == partner && d.epochDay >= fromDay && d.epochDay <= today + 1 } }?.distinctBy { it.epochDay },
+                todos = list("todos") { TodoItem.fromJson(it)?.takeIf { t -> t.list == partner && !t.deleted }?.let { t -> todoClock(t, now) } }?.distinctBy { it.id },
+                sharedTodos = list("sharedTodos") { TodoItem.fromJson(it)?.takeIf { t -> t.list == Todos.SHARED }?.let { t -> todoClock(t, now) } }?.distinctBy { it.id }
             )
         }
+
+        /** A partner clock far in the future must not make an item win every later merge: cap its stamp at now + 10 min. */
+        fun todoClock(t: TodoItem, now: Long): TodoItem = if (t.updatedAt > now + 10 * 60_000L) t.copy(updatedAt = now) else t
 
         fun decodeNudge(text: String, partner: String, me: String, now: Long): Nudge? =
             try { decodeNudge(JSONObject(text), partner, me, now) } catch (_: Throwable) { null }

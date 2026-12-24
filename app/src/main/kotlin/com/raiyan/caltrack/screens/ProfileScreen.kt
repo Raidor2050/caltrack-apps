@@ -142,10 +142,26 @@ object ProfileScreen {
             box.visibility = if (on) View.VISIBLE else View.GONE
             if (on) box.popIn()
         })
+        // Quick presets: which meals the fast skips. Steppers below fine-tune the hours.
+        val presets = listOf(Triple("Skip breakfast · 12–8 PM", 12, 20), Triple("Skip snack & dinner · 8 AM–3 PM", 8, 15), Triple("16:8 · 10 AM–6 PM", 10, 18))
+        val presetChips = ChipFlow(a, multi = false, accent = p.plum)
+        fun presetIndex() = presets.indexOfFirst { it.second == pr.eatStartHour && it.third == pr.eatEndHour }
+        presetChips.setItems(presets.map { it.first }, presetIndex().takeIf { it >= 0 }?.let { setOf(it) } ?: emptySet())
+        box.addView(labelled(a, "Which meals to fast through", presetChips))
         val hours = hrow(a)
-        hours.addView(stepper(a, "Window opens", pr.eatStartHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatStartHour = it; save(); refresh(); preview.jelly(0.4f) },
-            lpWeight().apply { marginEnd = dp(a, 8) })
-        hours.addView(stepper(a, "Window closes", pr.eatEndHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatEndHour = it; save(); refresh(); preview.jelly(0.4f) }, lpWeight())
+        fun buildHours() {
+            hours.removeAllViews()
+            hours.addView(stepper(a, "Window opens", pr.eatStartHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatStartHour = it; save(); refresh(); preview.jelly(0.4f) },
+                lpWeight().apply { marginEnd = dp(a, 8) })
+            hours.addView(stepper(a, "Window closes", pr.eatEndHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.eatEndHour = it; save(); refresh(); preview.jelly(0.4f) }, lpWeight())
+        }
+        buildHours()
+        presetChips.onChange = { sel ->
+            sel.firstOrNull()?.let { i -> presets.getOrNull(i) }?.let { (_, st, en) ->
+                pr.eatStartHour = st; pr.eatEndHour = en; save()
+                hours.post { runCatching { buildHours() }; refresh(); preview.jelly(0.4f) }
+            }
+        }
         box.addView(hours)
         val pv = Card.tinted(a, accent, 0.12f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
         pv.addView(preview); pv.addView(meals, lpMatch(4, a))
@@ -157,22 +173,37 @@ object ProfileScreen {
         card.addView(box)
         refresh()
 
-        val chips = ChipFlow(a, multi = true, accent = p.sun)
+        val chips = ChipFlow(a, multi = false, accent = p.sun)
         chips.setItems(dayShort, pr.cheatDays.filter { it in 1..7 }.map { it - 1 }.toSet())
         val cheatCap = text(a, TextStyle.CAPTION, p.inkSoft)
         fun cheatText() {
             val partner = Store.partnerOf(pr.id)
             val shared = pr.cheatDays.filter { d -> partner != null && d in partner.cheatDays }.sorted()
             cheatCap.text = when {
-                pr.cheatDays.isEmpty() -> "Pick a day to relax. Calorie and protein goals skip it."
+                pr.cheatDays.isEmpty() -> "Pick one day to relax. Calorie and protein goals skip it."
                 shared.isNotEmpty() -> "🍳 Shared with ${partner?.name}: ${shared.joinToString { Cheat.dayName(it) }}. That's a cook-off day!"
-                else -> "Calorie and protein goals skip these days. Pick the same day as ${partner?.name ?: "your partner"} for a cook-off."
+                else -> "Calorie and protein goals skip this day. Pick the same day as ${partner?.name ?: "your partner"} for a cook-off."
             }
         }
-        chips.onChange = { sel -> pr.cheatDays = sel.map { it + 1 }.filter { it in 1..7 }.toSet(); save(); cheatText() }
-        card.addView(labelled(a, "Cheat days 🎉", chips))
+        chips.onChange = { sel ->
+            pr.cheatDays = sel.map { it + 1 }.filter { it in 1..7 }.take(1).toSet()
+            pr.cheatMealDays = pr.cheatMealDays - pr.cheatDays
+            save(); cheatText()
+        }
+        card.addView(labelled(a, "Cheat day 🎉", chips))
         card.addView(cheatCap, lpMatch(4, a))
         cheatText()
+        val mealChips = ChipFlow(a, multi = false, accent = p.coral)
+        mealChips.setItems(dayShort, pr.cheatMealDays.filter { it in 1..7 }.map { it - 1 }.toSet())
+        val mealCap = text(a, TextStyle.CAPTION, p.inkSoft, "One treat meal that day: the plan makes your last meal in the eating window something fun.")
+        mealChips.onChange = { sel ->
+            val d = sel.map { it + 1 }.filter { it in 1..7 }.take(1).toSet()
+            pr.cheatMealDays = d - pr.cheatDays; save()
+            mealCap.text = if (d.isNotEmpty() && d.first() in pr.cheatDays) "That's already your cheat day. Pick another day for the cheat meal."
+                else "One treat meal that day: the plan makes your last meal in the eating window something fun."
+        }
+        card.addView(labelled(a, "Cheat meal day 🍕", mealChips), lpMatch(10, a))
+        card.addView(mealCap, lpMatch(4, a))
     }
 
     /** Reminders for this phone's person: meals, water, move, quiet hours, partner nudges. */
@@ -221,6 +252,7 @@ object ProfileScreen {
         detail.addView(quiet, lpMatch(4, a))
         detail.addView(text(a, TextStyle.CAPTION, p.inkSoft, "🌙 No reminders during quiet hours."), lpMatch(4, a))
         detail.addView(divider(a).apply { (layoutParams as LinearLayout.LayoutParams).topMargin = dp(a, 10) })
+        detail.addView(toggleRow(a, "📝  To-do items", "At the time you set on your list and your shared day plan", pr.todos, p.mint) { pr.todos = it; save() })
         detail.addView(toggleRow(a, "💌  Notifications from ${partner.name}", "When ${partner.name} sends you a nudge or a little love", pr.partnerNudges, p.rose) { pr.partnerNudges = it; save() })
         val test = PrimaryButton(a, "Send a test", IconKind.SPARKLE, p.coral, tonal = true)
         test.onClick = {

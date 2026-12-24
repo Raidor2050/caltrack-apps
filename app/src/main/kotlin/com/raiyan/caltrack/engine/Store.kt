@@ -46,6 +46,20 @@ object Store {
     /** Nudges sent and received (the newest [Nudges.KEEP]), oldest first. Use [Nudges] to read them. */
     val nudges: List<Nudge> get() = _nudges
 
+    private val _sleep = ArrayList<SleepEntry>()
+    /** Sleep sessions for both people (the partner's are read-only here), oldest first. See [Sleep]. */
+    val sleep: List<SleepEntry> get() = _sleep
+    private val _steps = ArrayList<StepsDay>()
+    /** Daily steps (and average heart rate) imported from Health Connect, per person. */
+    val steps: List<StepsDay> get() = _steps
+    /** This phone's person's sleep goal, minutes. */
+    var sleepGoalMin = Sleep.DEFAULT_GOAL_MIN; private set
+    fun setSleepGoal(min: Int) { val v = min.coerceIn(240, 720); if (v != sleepGoalMin) { sleepGoalMin = v; changed() } }
+
+    private val _todos = ArrayList<TodoItem>()
+    /** To-dos: this phone's person's list, the partner's (read-only, synced wholesale) and the shared day plan, tombstones included. See [Todos]. */
+    val todos: List<TodoItem> get() = _todos
+
     var settings = Settings(); private set
     val people: List<Person> get() = _people
     val log: List<LogEntry> get() = _log
@@ -69,6 +83,18 @@ object Store {
         }
     }
 
+    /** One-time (1.3.2), on each phone for its own person only: one cheat day and one cheat-meal day; Raiyan's eating
+     *  window covers breakfast and lunch, fasting through snack and dinner (as he asked). Changeable in Profiles. */
+    private var migratedV3 = false
+    internal fun migrateV3() {
+        val me = _people.firstOrNull { it.id == com.raiyan.caltrack.Flavor.ME } ?: return
+        me.cheatDays = me.cheatDays.minOrNull()?.let { setOf(it) } ?: setOf(5)          // Friday unless one was picked
+        if (me.cheatMealDays.isEmpty() || me.cheatMealDays.any { it in me.cheatDays })
+            me.cheatMealDays = setOf(if (me.cheatDays.first() == 2) 3 else 2)            // Tuesday (Wednesday if Tuesday is the cheat day)
+        else me.cheatMealDays = setOf(me.cheatMealDays.min())
+        if (me.id == "raiyan") { me.fastEnabled = true; me.eatStartHour = 8; me.eatEndHour = 15 }
+    }
+
     // ---------- lifecycle ----------
 
     /** Loads synchronously (one small file) so the first frame has data. Safe to call repeatedly. */
@@ -79,6 +105,7 @@ object Store {
         if (f.exists()) runCatching { load(JSONObject(f.readText())) } else settings.activePersonId = com.raiyan.caltrack.Flavor.ME
         appContext = ctx
         if (!migratedV2) { runCatching { migrateV2() }; migratedV2 = true; changed() }
+        if (!migratedV3) { runCatching { migrateV3() }; migratedV3 = true; changed() }
         runCatching { settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx) }
         // Warm the food-matching caches for every profile off the main thread (first suggestions, search, plan, widget).
         val copies = _people.map { it.copy() }
@@ -264,9 +291,43 @@ object Store {
 
     /** Wipes all history (keeps profiles + settings). */
     fun clearHistory() {
+        _sleep.clear(); _steps.clear()
         _log.clear(); _water.clear(); _workouts.clear(); _weights.clear(); _expenses.clear(); _plan.clear(); _groceries.clear()
         _cookOffs.clear()
         changed()
+    }
+
+    // ---------- sleep & health ----------
+    fun addSleep(e: SleepEntry) { if (!Sleep.valid(e.startMillis, e.endMillis)) return; _sleep.add(e); _sleep.sortBy { it.startMillis }; changed() }
+    fun removeSleep(id: String) { if (_sleep.removeAll { it.id == id }) changed() }
+    fun sleepFor(personId: String): List<SleepEntry> = _sleep.filter { it.personId == personId }
+    /** Adds Health Connect sessions that aren't here yet (see [Sleep.newImports]); returns how many were new. */
+    fun importSleep(incoming: List<SleepEntry>): Int {
+        val add = Sleep.newImports(_sleep, incoming)
+        if (add.isEmpty()) return 0
+        _sleep.addAll(add); _sleep.sortBy { it.startMillis }; changed(); return add.size
+    }
+    fun importSteps(incoming: List<StepsDay>) { if (incoming.isEmpty()) return; Sleep.upsertSteps(_steps, incoming); while (_steps.size > 800) _steps.removeAt(0); changed() }
+    fun stepsFor(personId: String, epochDay: Long): StepsDay? = _steps.firstOrNull { it.personId == personId && it.epochDay == epochDay }
+    /** Imported workouts (by id) not already logged; returns how many were new. */
+    fun importWorkouts(incoming: List<WorkoutEntry>): Int {
+        val ids = _workouts.mapTo(HashSet()) { it.id }
+        val add = incoming.filter { it.id !in ids }.distinctBy { it.id }
+        if (add.isEmpty()) return 0
+        _workouts.addAll(add); changed(); return add.size
+    }
+    /** An imported weight, added only when it's newer than every weight already logged for that person. */
+    fun importWeight(e: WeightEntry): Boolean {
+        if (_weights.any { it.id == e.id }) return false
+        val newest = _weights.filter { it.personId == e.personId }.maxOfOrNull { it.timeMillis } ?: 0L
+        if (e.timeMillis <= newest + 60_000L || e.kg.isNaN() || e.kg !in 20f..400f) return false
+        addWeight(e); return true
+    }
+    /** Sync: the partner's sleep and steps from [fromDay] on, replaced by what their phone sent (null = not sent: keep ours). */
+    fun replacePartnerHealth(personId: String, fromDay: Long, sleep: List<SleepEntry>?, steps: List<StepsDay>?) {
+        if (sleep != null) Sleep.replaceFor(_sleep, personId, Dates.startMillis(fromDay), sleep)
+        if (steps != null) Sleep.replaceSteps(_steps, personId, fromDay, steps)
+        if (sleep != null || steps != null) changed()
     }
 
     // ---------- nudges ----------
@@ -343,7 +404,7 @@ object Store {
 
     fun toJson(): JSONObject = JSONObject()
         .put("v", 1)
-        .put("migratedV2", migratedV2)
+        .put("migratedV2", migratedV2).put("migratedV3", migratedV3)
         .put("settings", settings.toJson())
         .put("people", JSONArray().also { a -> _people.forEach { a.put(it.toJson()) } })
         .put("log", JSONArray().also { a -> _log.forEach { a.put(it.toJson()) } })
@@ -356,10 +417,15 @@ object Store {
         .put("goals", JSONArray().also { a -> _goals.forEach { a.put(it.toJson()) } })
         .put("cookOffs", JSONArray().also { a -> _cookOffs.forEach { a.put(it.toJson()) } })
         .put("nudges", JSONArray().also { a -> _nudges.forEach { n -> runCatching { a.put(n.toJson()) } } })
+        .put("sleep", JSONArray().also { a -> _sleep.forEach { a.put(it.toJson()) } })
+        .put("steps", JSONArray().also { a -> _steps.forEach { a.put(it.toJson()) } })
+        .put("sleepGoalMin", sleepGoalMin)
+        .put("todos", JSONArray().also { a -> _todos.forEach { t -> runCatching { a.put(t.toJson()) } } })
 
     private fun load(o: JSONObject) {
         version++
         migratedV2 = o.optBoolean("migratedV2", false)
+        migratedV3 = o.optBoolean("migratedV3", false)
         o.optJSONObject("settings")?.let { settings = Settings.fromJson(it) }
         val ppl = o.optJSONArray("people").mapObjects { Person.fromJson(it) }
         if (ppl.isNotEmpty()) { _people.clear(); _people.addAll(ppl) }
@@ -372,7 +438,60 @@ object Store {
         _groceries.clear(); _groceries.addAll(o.optJSONArray("groceries").mapObjects { GroceryItem.fromJson(it) })
         _goals.clear(); _goals.addAll(o.optJSONArray("goals").mapObjects { Goal.fromJson(it) }.filterNotNull())
         _cookOffs.clear(); _cookOffs.addAll(o.optJSONArray("cookOffs").mapObjects { CookOff.fromJson(it) }.distinctBy { it.id })
+        _sleep.clear(); _sleep.addAll(o.optJSONArray("sleep").mapObjects { SleepEntry.fromJson(it) }.filter { Sleep.valid(it.startMillis, it.endMillis) }.distinctBy { it.id }.sortedBy { it.startMillis })
+        _steps.clear(); _steps.addAll(o.optJSONArray("steps").mapObjects { StepsDay.fromJson(it) }.sortedBy { it.epochDay })
+        sleepGoalMin = o.optInt("sleepGoalMin", Sleep.DEFAULT_GOAL_MIN).coerceIn(240, 720)
+        _todos.clear(); _todos.addAll(o.optJSONArray("todos").mapObjects { TodoItem.fromJson(it) }.filterNotNull().distinctBy { it.id })
         _nudges.clear(); _nudges.addAll(o.optJSONArray("nudges").mapObjects { Nudge.fromJson(it) }.filterNotNull().distinctBy { it.id }.sortedBy { it.at }.takeLast(Nudges.KEEP))
+    }
+
+    // ---------- to-dos ----------
+    private val todoReschedule = Runnable { appContext?.let { runCatching { Reminders.reschedule(it) } } }
+    private fun todosChanged() {
+        changed()
+        if (appContext != null) runCatching { main.removeCallbacks(todoReschedule); main.postDelayed(todoReschedule, 800L) }
+    }
+    /** This phone may change its own person's list and the shared one, never the partner's. */
+    private fun canEdit(list: String) = list == com.raiyan.caltrack.Flavor.ME || list == Todos.SHARED
+    fun todo(id: String): TodoItem? = _todos.firstOrNull { it.id == id && !it.deleted }
+    fun addTodo(t: TodoItem) {
+        if (!canEdit(t.list) || t.title.isBlank()) return
+        _todos.removeAll { it.id == t.id }
+        _todos.add(t.copy(title = t.title.trim().take(Todos.MAX_TITLE), by = t.by.ifEmpty { com.raiyan.caltrack.Flavor.ME }, updatedAt = System.currentTimeMillis()))
+        todosChanged()
+    }
+    /** Replaces the item with the same id (stamped now, so it wins the shared merge). */
+    fun updateTodo(t: TodoItem) {
+        val i = _todos.indexOfFirst { it.id == t.id }
+        if (i < 0 || !canEdit(_todos[i].list) || t.list != _todos[i].list) return
+        _todos[i] = t.copy(updatedAt = maxOf(System.currentTimeMillis(), _todos[i].updatedAt + 1)); todosChanged()
+    }
+    fun toggleTodo(id: String) {
+        val t = todo(id) ?: return
+        updateTodo(t.copy(done = !t.done, doneBy = if (t.done) null else com.raiyan.caltrack.Flavor.ME))
+    }
+    /** Tombstones it (so the delete syncs); returns the item as it was, for Undo. */
+    fun deleteTodo(id: String): TodoItem? {
+        val t = todo(id) ?: return null
+        if (!canEdit(t.list)) return null
+        updateTodo(t.copy(deleted = true)); return t
+    }
+    fun restoreTodo(t: TodoItem) {
+        val i = _todos.indexOfFirst { it.id == t.id }
+        if (i < 0) addTodo(t) else updateTodo(t.copy(deleted = false))
+    }
+    /** Sync: the partner's own list as their phone sent it (null = older app: keep ours). */
+    fun replacePartnerTodos(partnerId: String, incoming: List<TodoItem>?) {
+        if (incoming == null) return
+        val next = Todos.replacePartner(_todos, partnerId, incoming)
+        _todos.clear(); _todos.addAll(next); todosChanged()
+    }
+    /** Sync: shared items merged by updatedAt (null = older app: keep ours). */
+    fun mergeSharedTodos(incoming: List<TodoItem>?) {
+        if (incoming == null) return
+        val shared = Todos.mergeShared(_todos.filter { it.list == Todos.SHARED }, incoming, System.currentTimeMillis())
+        val own = Todos.prune(_todos.filter { it.list != Todos.SHARED }, System.currentTimeMillis())
+        _todos.clear(); _todos.addAll(own); _todos.addAll(shared); todosChanged()
     }
 
     // ---------- goals ----------
