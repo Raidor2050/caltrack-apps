@@ -29,9 +29,7 @@ class MainActivity : Activity() {
         installCrashLog()
         AnrWatchdog.start(this)
         Store.init(this)
-        // Warm the food-matching caches for both profiles off the main thread (first suggestions, search and plan).
-        val ppl = Store.people.map { it.copy() }
-        Bg.execute { ppl.forEach { com.raiyan.caltrack.engine.Diet.warm(it) } }
+        // (Store.init also starts warming the food-matching caches for both profiles in the background.)
         val tStore = android.os.SystemClock.uptimeMillis()
         Motion.sync(this)
         EdgeToEdge.setup(this)
@@ -69,8 +67,11 @@ class MainActivity : Activity() {
             override fun onPreDraw(): Boolean {
                 root.viewTreeObserver.removeOnPreDrawListener(this)
                 val now = android.os.SystemClock.uptimeMillis()
-                android.util.Log.i("CalTrack", "startup: process→onCreate ${t0 - android.os.Process.getStartUptimeMillis()}ms, " +
-                    "store ${tStore - t0}ms, build ${tBuilt - tStore}ms, layout+first draw ${now - tBuilt}ms")
+                // Posted during the first traversal: runs once that frame has been recorded and handed to the GPU.
+                root.post {
+                    android.util.Log.i("CalTrack", "startup: process→onCreate ${t0 - android.os.Process.getStartUptimeMillis()}ms, " +
+                        "store ${tStore - t0}ms, build ${tBuilt - tStore}ms, layout ${now - tBuilt}ms, first draw ${android.os.SystemClock.uptimeMillis() - now}ms")
+                }
                 return true
             }
         })

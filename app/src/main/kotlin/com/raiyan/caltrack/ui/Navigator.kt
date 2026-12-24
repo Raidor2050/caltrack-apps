@@ -206,7 +206,7 @@ class Navigator(private val container: FrameLayout) {
             Transition.FADE_THROUGH -> {
                 val outMs = (durationMs * 0.35f).toLong()
                 inn.alpha = 0f; inn.scaleX = 0.94f; inn.scaleY = 0.94f
-                out.animate().alpha(0f).setDuration(outMs).setStartDelay(0L).setInterpolator(AccelerateInterpolator())
+                out.animate().alpha(0f).setDuration(outMs).setStartDelay(0L).setInterpolator(AccelerateInterpolator()).withLayer()
                     .withEndAction { if (leaving.remove(out)) { container.removeView(out); reset(out) } }.start()
                 inn.animate().alpha(1f).setStartDelay(outMs).setDuration(durationMs - outMs)
                     .setInterpolator(DecelerateInterpolator(1.6f)).withLayer().start()

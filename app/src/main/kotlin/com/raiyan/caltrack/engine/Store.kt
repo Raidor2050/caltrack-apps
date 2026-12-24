@@ -80,6 +80,10 @@ object Store {
         appContext = ctx
         if (!migratedV2) { runCatching { migrateV2() }; migratedV2 = true; changed() }
         runCatching { settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx) }
+        // Warm the food-matching caches for every profile off the main thread (first suggestions, search, plan, widget).
+        val copies = _people.map { it.copy() }
+        Thread({ runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            copies.forEach { p -> runCatching { Diet.warm(p) } } }, "caltrack-warm").apply { isDaemon = true }.start()
         // The widget can wait until the first frame is drawn (it runs the coach for both people).
         main.postDelayed({ widgetWhenWarm(0) }, 1500L)
     }
