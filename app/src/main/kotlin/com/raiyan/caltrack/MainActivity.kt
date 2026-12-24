@@ -62,16 +62,28 @@ class MainActivity : Activity() {
             root.postDelayed({ maybeShowTogetherIntro() }, 900L)
         }
         val tBuilt = android.os.SystemClock.uptimeMillis()
+        // First frame's own cost (FrameMetrics): where a cold start's time goes after the screen is built.
+        runCatching {
+            val fm = object : android.view.Window.OnFrameMetricsAvailableListener {
+                override fun onFrameMetricsAvailable(w: android.view.Window, m: android.view.FrameMetrics, dropped: Int) {
+                    runCatching { w.removeOnFrameMetricsAvailableListener(this) }
+                    fun ms(id: Int) = m.getMetric(id) / 1_000_000
+                    val gpu = if (android.os.Build.VERSION.SDK_INT >= 31) " gpu ${ms(android.view.FrameMetrics.GPU_DURATION)}ms" else ""
+                    android.util.Log.i("CalTrack", "startup: first frame total ${ms(android.view.FrameMetrics.TOTAL_DURATION)}ms = " +
+                        "measure/layout ${ms(android.view.FrameMetrics.LAYOUT_MEASURE_DURATION)} draw ${ms(android.view.FrameMetrics.DRAW_DURATION)} " +
+                        "sync ${ms(android.view.FrameMetrics.SYNC_DURATION)} issue ${ms(android.view.FrameMetrics.COMMAND_ISSUE_DURATION)} " +
+                        "swap ${ms(android.view.FrameMetrics.SWAP_BUFFERS_DURATION)}$gpu")
+                }
+            }
+            window.addOnFrameMetricsAvailableListener(fm, Bg.main)
+        }
         // Startup trace (logcat "CalTrack: startup"): process start → onCreate → store loaded → screen built → first frame.
         root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
             override fun onPreDraw(): Boolean {
                 root.viewTreeObserver.removeOnPreDrawListener(this)
                 val now = android.os.SystemClock.uptimeMillis()
-                // Posted during the first traversal: runs once that frame has been recorded and handed to the GPU.
-                root.post {
-                    android.util.Log.i("CalTrack", "startup: process→onCreate ${t0 - android.os.Process.getStartUptimeMillis()}ms, " +
-                        "store ${tStore - t0}ms, build ${tBuilt - tStore}ms, layout ${now - tBuilt}ms, first draw ${android.os.SystemClock.uptimeMillis() - now}ms")
-                }
+                android.util.Log.i("CalTrack", "startup: process→onCreate ${t0 - android.os.Process.getStartUptimeMillis()}ms, " +
+                    "store ${tStore - t0}ms, build ${tBuilt - tStore}ms, resume+layout ${now - tBuilt}ms")
                 return true
             }
         })
