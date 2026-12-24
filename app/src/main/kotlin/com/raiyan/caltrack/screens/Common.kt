@@ -155,3 +155,133 @@ fun clockLabel(millis: Long): String = com.raiyan.caltrack.engine.Dates.clock(
 fun ViewGroup.clear() = removeAllViews()
 
 val TRANSPARENT = Color.TRANSPARENT
+
+/** a / b as a finite fraction (0 when b is 0 or either side isn't a number). Keeps synced data from producing NaN rings. */
+fun frac(a: Float, b: Float): Float { val r = if (b == 0f || b.isNaN()) 0f else a / b; return if (r.isNaN() || r.isInfinite()) 0f else r }
+fun frac(a: Int, b: Int): Float = frac(a.toFloat(), b.toFloat())
+
+/** Runs [block]; on any error logs it and returns null instead of crashing the screen. */
+inline fun <T> guard(what: String, block: () -> T): T? = try { block() } catch (e: Throwable) {
+    android.util.Log.w("CalTrack", "screen part failed: $what", e); null
+}
+
+/** A springy on/off switch. */
+class ToggleSwitch(ctx: Context, checked: Boolean, private val accent: Int = Theme.c(ctx).mint) : View(ctx) {
+    var isOn = checked; private set
+    var onChange: ((Boolean) -> Unit)? = null
+    private val pal = Theme.c(ctx)
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val rect = android.graphics.RectF()
+    private var pos = if (checked) 1f else 0f
+    private var squish = 0f
+    private val spring = Spring(520f, 0.62f, 0.002f) { v -> pos = v; invalidate() }
+    private val press = Spring(900f, 0.7f, 0.002f) { v -> squish = v; invalidate() }
+
+    init {
+        spring.snapTo(pos)
+        isClickable = true; isFocusable = true
+        contentDescription = null
+        setOnClickListener { set(!isOn, animate = true, notify = true); hapticTap() }
+        setOnTouchListener { _, e ->
+            when (e.actionMasked) {
+                android.view.MotionEvent.ACTION_DOWN -> press.animateTo(1f)
+                android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> press.animateTo(0f)
+            }
+            false
+        }
+    }
+
+    fun set(on: Boolean, animate: Boolean = true, notify: Boolean = false) {
+        val changed = on != isOn
+        isOn = on
+        if (animate) spring.animateTo(if (on) 1f else 0f) else spring.snapTo(if (on) 1f else 0f)
+        if (changed) sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_VIEW_CLICKED)
+        if (changed && notify) onChange?.invoke(on)
+    }
+
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(context, 52), dp(context, 32))
+
+    override fun onDraw(c: android.graphics.Canvas) {
+        val w = width.toFloat(); val h = height.toFloat(); val r = h / 2f
+        val t = pos.coerceIn(0f, 1f)
+        paint.color = blend(pal.line, accent, t)
+        rect.set(0f, 0f, w, h); c.drawRoundRect(rect, r, r, paint)
+        val inset = dpf(context, 4f)
+        val tr = r - inset
+        val stretch = tr * 0.5f * squish
+        val cx = inset + tr + (w - 2 * inset - 2 * tr) * pos
+        paint.color = 0xFFFFFFFF.toInt()
+        rect.set(cx - tr - stretch * (1 - t), r - tr, cx + tr + stretch * t, r + tr)
+        c.drawRoundRect(rect, tr, tr, paint)
+    }
+
+    override fun getAccessibilityClassName(): CharSequence = "android.widget.Switch"
+    override fun onInitializeAccessibilityNodeInfo(info: android.view.accessibility.AccessibilityNodeInfo) {
+        super.onInitializeAccessibilityNodeInfo(info); info.isCheckable = true; info.isChecked = isOn
+    }
+    override fun onDetachedFromWindow() { spring.cancel(); press.cancel(); super.onDetachedFromWindow() }
+}
+
+/** A row: title + optional caption on the left, a [ToggleSwitch] on the right. Tapping the row flips it. */
+fun toggleRow(ctx: Context, title: String, caption: String?, on: Boolean, accent: Int = ctx.pal.mint, onChange: (Boolean) -> Unit): LinearLayout {
+    val row = hrow(ctx).apply { setPadding(0, dp(ctx, 8), 0, dp(ctx, 8)); minimumHeight = dp(ctx, 52) }
+    val t = vcol(ctx)
+    t.addView(text(ctx, TextStyle.BODY_STRONG, ctx.pal.ink, title))
+    if (!caption.isNullOrEmpty()) t.addView(text(ctx, TextStyle.CAPTION, ctx.pal.inkSoft, caption))
+    row.addView(t, lpWeight().apply { marginEnd = dp(ctx, 10) })
+    val sw = ToggleSwitch(ctx, on, accent).apply { contentDescription = title }
+    sw.onChange = onChange
+    row.addView(sw)
+    row.setOnClickListener { sw.performClick() }
+    return row
+}
+
+/** − value + stepper. [format] turns the value into its label; the value springs on change. */
+fun stepper(ctx: Context, label: String, value: Int, range: IntRange, step: Int = 1, wrap: Boolean = false,
+            format: (Int) -> String = { it.toString() }, onChange: (Int) -> Unit): LinearLayout {
+    val p = ctx.pal
+    var v = value.coerceIn(range.first, range.last)
+    val col = vcol(ctx).apply { setPadding(0, dp(ctx, 10), 0, 0) }
+    col.addView(text(ctx, TextStyle.LABEL, p.inkSoft, label.uppercase()))
+    val row = hrow(ctx).apply { background = pillBg(p.surfaceAlt, dpf(ctx, 14f)); setPadding(dp(ctx, 4), dp(ctx, 4), dp(ctx, 4), dp(ctx, 4)) }
+    val minus = text(ctx, TextStyle.TITLE, p.ink, "−").apply { gravity = Gravity.CENTER; contentDescription = "Less $label" }
+    val plus = text(ctx, TextStyle.TITLE, p.ink, "+").apply { gravity = Gravity.CENTER; contentDescription = "More $label" }
+    val tv = text(ctx, TextStyle.NUMBER, p.ink, format(v)).apply { gravity = Gravity.CENTER }
+    fun bump(d: Int) {
+        val n = v + d
+        val next = when { n in range -> n; wrap -> if (n > range.last) range.first else range.last; else -> n.coerceIn(range.first, range.last) }
+        if (next == v) { tv.shake(4f); return }
+        v = next; tv.text = format(v); tv.jelly(0.6f); onChange(v)
+        tv.contentDescription = "$label ${format(v)}"
+    }
+    minus.pressable(0.85f) { bump(-step) }; plus.pressable(0.85f) { bump(step) }
+    row.addView(minus, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 40)))
+    row.addView(tv, lpWeight())
+    row.addView(plus, LinearLayout.LayoutParams(dp(ctx, 44), dp(ctx, 40)))
+    col.addView(row, lpMatch(6, ctx))
+    return col
+}
+
+/** A small animated progress ring (no centre text), e.g. for the fasting status line. */
+class MiniRing(ctx: Context, private val color: Int, private val sizeDp: Int = 40) : View(ctx) {
+    private val pal = Theme.c(ctx)
+    private val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.STROKE; strokeCap = android.graphics.Paint.Cap.ROUND }
+    private val rect = android.graphics.RectF()
+    private var shown = 0f
+    private val spring = Spring(140f, 0.8f, 0.001f) { v -> shown = v; invalidate() }
+    var emoji: String = ""
+        set(v) { field = v; invalidate() }
+    private val emojiPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textAlign = android.graphics.Paint.Align.CENTER }
+
+    fun setProgress(f: Float) { val v = if (f.isNaN()) 0f else f.coerceIn(0f, 1f); spring.animateTo(v) }
+    override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(dp(context, sizeDp), dp(context, sizeDp))
+    override fun onDraw(c: android.graphics.Canvas) {
+        val s = dpf(context, 4.5f)
+        paint.strokeWidth = s
+        rect.set(s / 2 + 1, s / 2 + 1, width - s / 2 - 1, height - s / 2 - 1)
+        paint.color = withAlpha(color, 0.18f); c.drawArc(rect, 0f, 360f, false, paint)
+        paint.color = color; c.drawArc(rect, -90f, 360f * shown.coerceIn(0f, 1f), false, paint)
+        if (emoji.isNotEmpty()) { emojiPaint.textSize = height * 0.38f; c.drawText(emoji, width / 2f, height / 2f + emojiPaint.textSize * 0.36f, emojiPaint) }
+    }
+    override fun onDetachedFromWindow() { spring.cancel(); super.onDetachedFromWindow() }
+}

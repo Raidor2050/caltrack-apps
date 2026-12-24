@@ -33,7 +33,7 @@ object GoalsScreen {
         val s = scaffold(a, "Goals", "Small, specific goals you can hit each week", back = true)
         val body = vcol(a)
         s.col.add(body)
-        s.root.bindStore { body.clear(); render(a, body) }
+        s.root.bindStore { body.clear(); guard("goals") { render(a, body) } }
         return s.root
     }
 
@@ -44,19 +44,19 @@ object GoalsScreen {
             body.add(sectionTitle(a, title))
             val card = Card(a, padDp = 14f)
             if (goals.isEmpty()) card.addView(text(a, TextStyle.BODY, p.inkSoft, empty))
-            goals.forEach { g ->
+            goals.forEach { g -> guard("goal row") {
                 val r = hrow(a)
                 r.addView(row(a, g), lpWeight())
                 if (editable && g.id.startsWith(Flavor.ME + ":")) r.addView(IconButton(a, IconKind.TRASH, "Delete goal", p.inkSoft, sizeDp = 38f).apply { onClick = { Store.removeGoal(g.id) } })
                 card.addView(r)
                 val pr = Goals.progress(g)
-                if (pr.done && editable && celebrated.add(g.id + Dates.today())) card.post { ConfettiView.burstFrom(a, card); card.hapticSuccess() }
-            }
+                if (pr.done && editable && celebrated.add(g.id + Dates.today())) card.post { if (card.isAttachedToWindow) { ConfettiView.burstFrom(a, card); card.hapticSuccess() } }
+            } }
             body.add(card)
         }
         section("${me.name}'s goals", Goals.forPerson(me.id), true, "None yet. Pick one below.")
         section("${partner.name}'s goals", Goals.forPerson(partner.id), false,
-            if (Sync.isPaired(a)) "${partner.name} hasn't set any yet. They set them in their own app." else "Pair with ${partner.name} in Profiles to see their goals here.")
+            if ((guard("last sync") { Sync.lastReceived(a) } ?: 0L) > 0L) "${partner.name} hasn't set any yet. They set them in their own app." else "Waiting for ${partner.name}'s app to sync.")
         section("Shared", Goals.shared(), true, "A shared goal both of you can see, like staying within the food budget.")
 
         body.add(sectionTitle(a, "Add a goal"))

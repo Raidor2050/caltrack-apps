@@ -124,7 +124,8 @@ object Diet {
         if (!group.all { fitsRecipe(r, it) }) return false
         if (group.none { hasLactose(it) }) return true
         val swapped = swapsForGroup(r, group).joinToString(" ") { it.second }
-        return swapped.isEmpty() || group.none { dislikeHit(swapped, it) }
+        // A swap must not bring in something anyone avoids or dislikes (e.g. paneer → tofu for a soy-free person).
+        return swapped.isEmpty() || group.none { dislikeHit(swapped, it) || violates(emptySet(), swapped, expandAvoid(it.avoidTags) + dietAvoid(it.diet)) }
     }
 
     // ---------- conditions (general guidance, not medical advice) ----------
@@ -147,7 +148,7 @@ object Diet {
     fun gutSwapsFor(recipe: Recipe, person: Person): List<Pair<String, String>> {
         if (!hasIbs(person)) return emptyList()
         val ings = if (hasLactose(person)) Swaps.applyLactose(recipe.ingredients) else recipe.ingredients
-        return ings.filter { Fodmap.hits(it.name).isNotEmpty() }
+        return ings.filter { Fodmap.forIngredient(it, recipe.serves).isNotEmpty() }
             .mapNotNull { ing -> Fodmap.lowFodmapSwap(ing.name)?.let { ing.name to it } }.distinctBy { it.second }
     }
 
@@ -191,6 +192,10 @@ object Planner {
     private const val NO_REPEAT_DAYS = 3
     /** Score cost per gut trigger for a person with IBS. Set to 0 in tests to compare. */
     @JvmField var IBS_FLAG_PENALTY = 1.2
+    /** Score bonus for the household's own "core" recipes (they should make up most of each week). */
+    @JvmField var CORE_BONUS = 2.5
+
+    fun isCore(r: Recipe) = "core" in r.tags
 
     fun fits(recipe: Recipe, person: Person): Boolean = Diet.fitsRecipe(recipe, person)
 
@@ -234,7 +239,7 @@ object Planner {
      */
     fun score(
         recipe: Recipe, people: List<Person>, mealType: MealType, remainingBudget: Int,
-        slotsLeft: Int = 1, recentIds: Collection<String> = emptyList()
+        slotsLeft: Int = 1, recentIds: Collection<String> = emptyList(), preferCore: Boolean = true
     ): Double {
         if (people.isEmpty()) return 0.0
         var s = 0.0
@@ -258,6 +263,7 @@ object Planner {
         val swapped = people.any { Diet.hasLactose(it) }
         for (p in people) if (Diet.hasIbs(p)) s -= IBS_FLAG_PENALTY * Fodmap.count(recipe, swapped)
         if (swapped) s -= 0.3 * Diet.swapsForGroup(recipe, people).size   // naturally dairy-free dishes first
+        if (preferCore && isCore(recipe)) s += CORE_BONUS
         return s
     }
 
@@ -267,6 +273,9 @@ object Planner {
     /**
      * Seven days × four meals. Prefers one shared dish everyone in [people] can eat; otherwise separate slots.
      * Deterministic for a given [seed]. No recipe twice within 3 days (relaxed only if nothing else fits).
+     * "core" recipes are strongly preferred. A person who fasts gets no slot for meals outside their eating window
+     * (their day is spread over the other meals, see Nutrition.mealShare(p, meal)). On a day that is a cheat day for
+     * everyone sharing dinner, that dinner becomes a cook-off slot with any fun dish (no core preference).
      */
     fun generateWeek(
         startEpochDay: Long, people: List<Person>, weeklyBudget: Int, seed: Long = startEpochDay
@@ -280,23 +289,28 @@ object Planner {
         val meals = MealType.values()
         var slotsLeft = 7 * meals.size
 
-        fun pick(day: Long, meal: MealType, group: List<Person>): Recipe? {
+        fun pick(day: Long, meal: MealType, group: List<Person>, cookOff: Boolean = false): Recipe? {
             val pool = candidates(meal, group)
             if (pool.isEmpty()) return null
             val fresh = pool.filter { r -> lastUsed[r.id]?.let { day - it >= NO_REPEAT_DAYS } ?: true }
             val usable = fresh.ifEmpty { pool.filter { lastUsed[it.id] != day } }.ifEmpty { pool }
-            return usable.maxByOrNull { score(it, group, meal, remaining, slotsLeft, history) + rnd.nextDouble() * 0.6 }
+            // Cook-off: any dish they can all eat, a little more randomness so it feels like a treat, not the usual.
+            val jitter = if (cookOff) 2.0 else 0.6
+            return usable.maxByOrNull { score(it, group, meal, remaining, slotsLeft, history, preferCore = !cookOff) + rnd.nextDouble() * jitter }
         }
 
         for (d in 0 until 7) {
             val day = startEpochDay + d
             for (meal in meals) {
-                val shared = if (people.size > 1) pick(day, meal, people) else null
+                val eaters = people.filter { Nutrition.mealShare(it, meal) > 0f }
+                if (eaters.isEmpty()) { slotsLeft--; continue }
+                val cookOff = meal == MealType.DINNER && Cheat.isSharedCheatDay(eaters, day)
+                val shared = if (eaters.size > 1) pick(day, meal, eaters, cookOff) else null
                 val chosen: List<Pair<Recipe, List<Person>>> =
-                    if (shared != null || people.size == 1) listOfNotNull((shared ?: pick(day, meal, people))?.let { it to people })
-                    else people.mapNotNull { p -> pick(day, meal, listOf(p))?.let { it to listOf(p) } }
+                    if (shared != null || eaters.size == 1) listOfNotNull((shared ?: pick(day, meal, eaters))?.let { it to eaters })
+                    else eaters.mapNotNull { p -> pick(day, meal, listOf(p))?.let { it to listOf(p) } }
                 for ((r, group) in chosen) {
-                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet())
+                    val slot = PlanSlot(day, meal, r.id, group.map { it.id }.toSet(), cookOff = cookOff && group.size > 1)
                     out.add(slot)
                     lastUsed[r.id] = day
                     history.add(r.id)
@@ -320,7 +334,7 @@ object Planner {
         val recent = plan.map { it.recipeId }
         val ranked = candidates(slot.meal, group)
             .filter { it.id == slot.recipeId || it.id !in nearby }
-            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent) }.thenBy { it.id })
+            .sortedWith(compareByDescending<Recipe> { score(it, group, slot.meal, weeklyBudget, 28, recent, preferCore = !slot.cookOff) }.thenBy { it.id })
         if (ranked.size < 2 && ranked.firstOrNull()?.id == slot.recipeId) return null
         if (ranked.isEmpty()) return null
         val i = ranked.indexOfFirst { it.id == slot.recipeId }

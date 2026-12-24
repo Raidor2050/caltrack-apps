@@ -36,7 +36,7 @@ object Onboarding {
         hello.post { pip.wave(); pip.say("Hello!") }
 
         val body = page("About you", "This sets your daily calories, protein and water. You can change it any time in Profiles.") { ProfileScreen.personCard(a, it, me) }
-        val pair = page("Pair with ${partner.name}", "Optional. Pairing lets you see each other's progress and share the meal plan and grocery list.") { ProfileScreen.syncCard(a, it) }
+        val pair = page("You and ${partner.name}", "Your two apps sync on their own, no pairing needed. You'll see each other's progress, send little nudges and share the meal plan and grocery list.") { ProfileScreen.syncCard(a, it) }
 
         val pager = StepPager(a, listOf(hello, body, pair)).apply { accent = p.coral }
         col.addView(pager, LinearLayout.LayoutParams(-1, 0, 1f))

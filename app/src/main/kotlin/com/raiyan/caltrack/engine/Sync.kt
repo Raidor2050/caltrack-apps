@@ -130,6 +130,9 @@ object Sync {
             .put("planTs", p.getLong("planTs", 0L)).put("plan", JSONArray(planJson))
             .put("grocTs", p.getLong("grocTs", 0L)).put("groceries", JSONArray(grocJson))
             .put("budget", Store.settings.weeklyFoodBudget)
+            // Cook-offs: only this phone's own dish and rating; the partner merges them into their copy.
+            .put("cookOffs", arr(Store.cookOffs.filter { it.epochDay >= Dates.today() - DAYS + 1 &&
+                (it.dishes.containsKey(me) || it.ratings.containsKey(me)) }) { it.toJsonFor(me) })
     }
 
     private fun publishBlocking(ctx: Context) {
@@ -185,10 +188,16 @@ object Sync {
             list("weights") { WeightEntry.fromJson(it) }.filter { it.personId == pid },
             o.optJSONObject("person")?.let { pj -> runCatching { Person.fromJson(pj).also {
                 // An older partner app doesn't send conditions: keep what we know rather than wiping them.
-                if (!pj.has("conditions")) it.conditions = Store.people.firstOrNull { x -> x.id == pid }?.conditions ?: emptySet()
+                val known = Store.people.firstOrNull { x -> x.id == pid }
+                if (!pj.has("conditions")) it.conditions = known?.conditions ?: emptySet()
+                if (!pj.has("fastEnabled") && known != null) { it.fastEnabled = known.fastEnabled; it.eatStartHour = known.eatStartHour; it.eatEndHour = known.eatEndHour }
+                if (!pj.has("cheatDays") && known != null) it.cheatDays = known.cheatDays
             } }.getOrNull() }?.takeIf { it.id == pid },
             list("goals") { Goal.fromJson(it) }.filter { it.id.startsWith("$pid:") },
             list("expenses") { Expense.fromJson(it) }.filter { it.id.startsWith("$pid:") }, "$pid:")
+        // Older partner apps don't send cook-offs: leave ours alone then.
+        if (o.has("cookOffs")) Store.mergePartnerCookOffs(pid, fromDay, list("cookOffs") { CookOff.fromJson(it) }
+            .map { c -> CookOff(c.epochDay, c.dishes.filterKeys { it == pid }.toMutableMap(), c.ratings.filterKeys { it == pid }.toMutableMap()) })
         val p = prefs(ctx); val ed = p.edit()
         val planTs = o.optLong("planTs")
         if (planTs > p.getLong("planTs", 0L)) {

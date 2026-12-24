@@ -40,6 +40,8 @@ object Store {
     private val _groceries = ArrayList<GroceryItem>()
     private val _goals = ArrayList<Goal>()
     val goals: List<Goal> get() = _goals
+    private val _cookOffs = ArrayList<CookOff>()
+    val cookOffs: List<CookOff> get() = _cookOffs
 
     var settings = Settings(); private set
     val people: List<Person> get() = _people
@@ -214,6 +216,7 @@ object Store {
     /** Wipes all history (keeps profiles + settings). */
     fun clearHistory() {
         _log.clear(); _water.clear(); _workouts.clear(); _weights.clear(); _expenses.clear(); _plan.clear(); _groceries.clear()
+        _cookOffs.clear()
         changed()
     }
 
@@ -293,6 +296,7 @@ object Store {
         .put("plan", JSONArray().also { a -> _plan.forEach { a.put(it.toJson()) } })
         .put("groceries", JSONArray().also { a -> _groceries.forEach { a.put(it.toJson()) } })
         .put("goals", JSONArray().also { a -> _goals.forEach { a.put(it.toJson()) } })
+        .put("cookOffs", JSONArray().also { a -> _cookOffs.forEach { a.put(it.toJson()) } })
 
     private fun load(o: JSONObject) {
         migratedV2 = o.optBoolean("migratedV2", false)
@@ -307,11 +311,39 @@ object Store {
         _plan.clear(); _plan.addAll(o.optJSONArray("plan").mapObjects { PlanSlot.fromJson(it) })
         _groceries.clear(); _groceries.addAll(o.optJSONArray("groceries").mapObjects { GroceryItem.fromJson(it) })
         _goals.clear(); _goals.addAll(o.optJSONArray("goals").mapObjects { Goal.fromJson(it) }.filterNotNull())
+        _cookOffs.clear(); _cookOffs.addAll(o.optJSONArray("cookOffs").mapObjects { CookOff.fromJson(it) }.distinctBy { it.id })
     }
 
     // ---------- goals ----------
     fun addGoal(g: Goal) { _goals.add(g); changed() }
     fun removeGoal(id: String) { if (_goals.removeAll { it.id == id }) changed() }
+
+    // ---------- cook-offs ----------
+    fun addCookOff(c: CookOff) = upsert(_cookOffs, c) { it.id == c.id }
+    /** Insert or replace by id (one cook-off per day). */
+    fun updateCookOff(c: CookOff) = upsert(_cookOffs, c) { it.id == c.id }
+    fun removeCookOff(id: String) { if (_cookOffs.removeAll { it.id == id }) changed() }
+
+    /**
+     * Sync: the partner's own fields (dish and the rating they gave) for each day they sent, merged into the matching
+     * day's cook-off (created if missing). This phone's fields are never touched.
+     */
+    fun mergePartnerCookOffs(partnerId: String, fromDay: Long, incoming: List<CookOff>) {
+        val byDay = incoming.associateBy { it.epochDay }
+        val days = (byDay.keys + _cookOffs.filter { it.epochDay >= fromDay }.map { it.epochDay }).toSet()
+        for (day in days) {
+            val inc = byDay[day]
+            val existing = _cookOffs.firstOrNull { it.epochDay == day }
+            if (existing == null && inc == null) continue
+            val c = existing ?: CookOff(day).also { _cookOffs.add(it) }
+            val dish = inc?.dishes?.get(partnerId); val rating = inc?.ratings?.get(partnerId)
+            if (dish != null) c.dishes[partnerId] = dish else c.dishes.remove(partnerId)
+            if (rating != null) c.ratings[partnerId] = rating else c.ratings.remove(partnerId)
+            if (c.dishes.isEmpty() && c.ratings.isEmpty()) _cookOffs.remove(c)
+        }
+        _cookOffs.sortBy { it.epochDay }
+        changed()
+    }
 
     // ---------- sync: replace what the partner's phone owns ----------
     /** Replace the partner's entries from [fromDay] on with what their phone sent. */

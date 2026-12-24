@@ -1,4 +1,5 @@
 build/
+*.jks
 *.keystore
-.gradle/
+sync-key.txt
 local.properties

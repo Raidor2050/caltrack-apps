@@ -13,7 +13,7 @@ STDLIB="$KOTLIN_LIBS/kotlin-stdlib-2.0.21.jar"
 if [ $# -eq 0 ]; then "$0" raiyan; "$0" afra; exit 0; fi
 ME="$1"; case "$ME" in raiyan) PARTNER=afra; NAME=Raiyan ;; afra) PARTNER=raiyan; NAME=Afra ;; *) echo "usage: $0 [raiyan|afra]"; exit 1 ;; esac
 APP_ID="com.raiyan.caltrack.$ME"
-OUT=build/$ME; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dexin" "$OUT/src"
+BD="${BUILD_DIR:-build}"; OUT=$BD/$ME; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dexin" "$OUT/src"
 sed -e "s/@APP_LABEL@/CalTrack $NAME/g" -e "s/@APP_ID@/$APP_ID/g" -e "s/@ICON@/ic_launcher_$ME/g" app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
 cat > "$OUT/src/Flavor.kt" <<KT
 package com.raiyan.caltrack
@@ -47,11 +47,11 @@ if [ -n "${RELEASE_KEYSTORE:-}" ] && [ -f "$RELEASE_KEYSTORE" ]; then
   # Release signing: RELEASE_KEYSTORE=path/to.jks RELEASE_PASS_FILE=path/to/password.txt ./build.sh
   export CT_PASS="$(cat "$RELEASE_PASS_FILE")"
   apksigner sign --ks "$RELEASE_KEYSTORE" --ks-pass env:CT_PASS --key-pass env:CT_PASS --ks-key-alias caltrack \
-    --out "build/CalTrack-$NAME.apk" "$OUT/aligned.apk"
+    --out "$BD/CalTrack-$NAME.apk" "$OUT/aligned.apk"
 else
   KS="${KEYSTORE:-$HOME/.caltrack-debug.keystore}"
   [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias caltrack \
      -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CalTrack Debug" >/dev/null 2>&1
-  apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias caltrack --out "build/CalTrack-$NAME.apk" "$OUT/aligned.apk"
+  apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias caltrack --out "$BD/CalTrack-$NAME.apk" "$OUT/aligned.apk"
 fi
-apksigner verify "build/CalTrack-$NAME.apk" && ls -la "build/CalTrack-$NAME.apk"
+apksigner verify "$BD/CalTrack-$NAME.apk" && ls -la "$BD/CalTrack-$NAME.apk"

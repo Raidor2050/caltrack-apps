@@ -28,7 +28,13 @@ data class Person(
     var colorIndex: Int = 0,
     var fitnessLevel: Int = 1,                // 1 easy .. 3 hard
     /** Health conditions the planner respects: "ibs", "lactose". General guidance, not medical advice. */
-    var conditions: Set<String> = emptySet()
+    var conditions: Set<String> = emptySet(),
+    /** Intermittent fasting: eat only between [eatStartHour] and [eatEndHour] (local hours, 0..23; end may be past midnight). */
+    var fastEnabled: Boolean = false,
+    var eatStartHour: Int = 12,
+    var eatEndHour: Int = 20,
+    /** Cheat days as java.time.DayOfWeek values (1 Mon .. 7 Sun). */
+    var cheatDays: Set<Int> = emptySet()
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("sex", sex).put("ageYears", ageYears)
@@ -40,6 +46,8 @@ data class Person(
         .put("kcalTargetOverride", kcalTargetOverride ?: JSONObject.NULL)
         .put("colorIndex", colorIndex).put("fitnessLevel", fitnessLevel)
         .put("conditions", conditions.toJsonArray())
+        .put("fastEnabled", fastEnabled).put("eatStartHour", eatStartHour).put("eatEndHour", eatEndHour)
+        .put("cheatDays", JSONArray().also { a -> cheatDays.sorted().forEach { a.put(it) } })
 
     companion object {
         const val IBS = "ibs"
@@ -60,7 +68,12 @@ data class Person(
             likes = o.optJSONArray("likes").toStringSet(), dislikes = o.optJSONArray("dislikes").toStringSet(),
             waterGoalMl = o.optIntOrNull("waterGoalMl"), kcalTargetOverride = o.optIntOrNull("kcalTargetOverride"),
             colorIndex = o.optInt("colorIndex", 0), fitnessLevel = o.optInt("fitnessLevel", 1).coerceIn(1, 3),
-            conditions = o.optJSONArray("conditions").toStringSet()
+            conditions = o.optJSONArray("conditions").toStringSet(),
+            fastEnabled = o.optBoolean("fastEnabled", false),
+            eatStartHour = o.optInt("eatStartHour", 12).coerceIn(0, 23), eatEndHour = o.optInt("eatEndHour", 20).coerceIn(0, 23),
+            cheatDays = o.optJSONArray("cheatDays").let { a ->
+                if (a == null) emptySet() else (0 until a.length()).map { a.optInt(it, 0) }.filter { it in 1..7 }.toSet()
+            }
         )
     }
 }
@@ -156,19 +169,52 @@ data class PlanSlot(
     var personIds: Set<String>,
     var cooked: Boolean = false,
     /** Stable identity: day + meal + who. Swapping the recipe keeps the id. */
-    var id: String = slotId(epochDay, meal, personIds)
+    var id: String = slotId(epochDay, meal, personIds),
+    /** A household cheat-day dinner: each person cooks a dish and rates the other's (see CookOff). */
+    var cookOff: Boolean = false
 ) {
     val shared: Boolean get() = personIds.size > 1
 
     fun toJson(): JSONObject = JSONObject().put("id", id).put("day", epochDay).put("meal", meal.name)
-        .put("recipeId", recipeId).put("personIds", personIds.toJsonArray()).put("cooked", cooked)
+        .put("recipeId", recipeId).put("personIds", personIds.toJsonArray()).put("cooked", cooked).put("cookOff", cookOff)
 
     companion object {
         fun slotId(day: Long, meal: MealType, ids: Set<String>) = "$day-${meal.name}-${ids.sorted().joinToString("+")}"
         fun fromJson(o: JSONObject): PlanSlot {
             val ids = o.optJSONArray("personIds").toStringSet()
             val day = o.getLong("day"); val meal = mealOf(o.optString("meal"))
-            return PlanSlot(day, meal, o.getString("recipeId"), ids, o.optBoolean("cooked"), o.optString("id", slotId(day, meal, ids)))
+            return PlanSlot(day, meal, o.getString("recipeId"), ids, o.optBoolean("cooked"), o.optString("id", slotId(day, meal, ids)),
+                o.optBoolean("cookOff", false))
+        }
+    }
+}
+
+/**
+ * One cheat-day cook-off. [dishes]: what each person cooked. [ratings]: personId → the 1–5 stars that person GAVE
+ * the other person's dish. Each phone owns (and syncs) only its own person's fields.
+ */
+data class CookOff(
+    var epochDay: Long,
+    var dishes: MutableMap<String, String> = mutableMapOf(),
+    var ratings: MutableMap<String, Int> = mutableMapOf(),
+    var id: String = "$epochDay"
+) {
+    fun toJson(): JSONObject = JSONObject().put("id", id).put("day", epochDay)
+        .put("dishes", JSONObject().also { o -> dishes.forEach { (k, v) -> o.put(k, v) } })
+        .put("ratings", JSONObject().also { o -> ratings.forEach { (k, v) -> o.put(k, v) } })
+
+    /** Only [personId]'s own fields (for sync). */
+    fun toJsonFor(personId: String): JSONObject = JSONObject().put("id", id).put("day", epochDay)
+        .put("dishes", JSONObject().also { o -> dishes[personId]?.let { o.put(personId, it) } })
+        .put("ratings", JSONObject().also { o -> ratings[personId]?.let { o.put(personId, it) } })
+
+    companion object {
+        fun fromJson(o: JSONObject): CookOff {
+            val day = o.getLong("day")
+            val dishes = mutableMapOf<String, String>(); val ratings = mutableMapOf<String, Int>()
+            o.optJSONObject("dishes")?.let { d -> d.keys().forEach { k -> d.optString(k, "").takeIf { it.isNotBlank() }?.let { dishes[k] = it } } }
+            o.optJSONObject("ratings")?.let { r -> r.keys().forEach { k -> r.optInt(k, 0).takeIf { it in 1..5 }?.let { ratings[k] = it } } }
+            return CookOff(day, dishes, ratings, o.optString("id", "$day"))
         }
     }
 }

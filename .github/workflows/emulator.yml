@@ -1,0 +1,65 @@
+name: Emulator tests
+on:
+  push:
+    branches: [ci-tests]
+  workflow_dispatch:
+jobs:
+  # Reproduces the reported 1.2.1 bug with the APKs that are published in docs/.
+  repro-121:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Pair the 1.2.1 apps on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          script: OUT=emu-out bash tools/emulator-test.sh repro121
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: repro-121
+          path: emu-out/
+
+  # Builds both APKs from this branch and runs JVM tests + the full emulator script.
+  full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up toolchain
+        run: ./tools/setup-toolchain.sh
+      - name: JVM tests
+        run: ./tools/test.sh
+      - name: Build both APKs
+        env:
+          CALTRACK_SYNC_KEY: ${{ secrets.CALTRACK_SYNC_KEY }}
+        run: ./build.sh
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Drive both apps on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot-save
+          script: OUT=emu-out bash tools/emulator-test.sh full
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: emulator-full
+          path: |
+            emu-out/
+            build/CalTrack-*.apk

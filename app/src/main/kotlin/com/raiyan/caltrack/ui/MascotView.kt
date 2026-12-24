@@ -28,7 +28,7 @@ enum class Mood { HAPPY, HUNGRY, THIRSTY, PROUD, SLEEPY, CHEER }
  */
 class MascotView(ctx: Context) : View(ctx) {
     private val pal = Theme.c(ctx)
-    private enum class Act { NONE, HOP, CHEER, DRINK, WAVE, NOD, GIGGLE }
+    private enum class Act { NONE, HOP, CHEER, DRINK, WAVE, NOD, GIGGLE, LOVE, HUG }
 
     // ---- geometry (unit space 220 x 280; body local origin = bottom centre) ----
     private val body = Path()
@@ -40,6 +40,7 @@ class MascotView(ctx: Context) : View(ctx) {
     private val wavy = Path()
     private val wave = Path()
     private val star = Path()
+    private val heart = Path()
     private val tmp = RectF()
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -53,6 +54,8 @@ class MascotView(ctx: Context) : View(ctx) {
 
     // ---- state ----
     var mood: Mood = Mood.HAPPY; private set
+    /** Base body colour (Pip's own colour; set per person with [setTint]). */
+    private var base = pal.coral
     private var fromColor = pal.coral
     private var toColor = pal.coral
     private val moodT = Spring(160f, 1f, 0.002f) { invalidate() }
@@ -98,6 +101,10 @@ class MascotView(ctx: Context) : View(ctx) {
         wavy.moveTo(-12f, 0f); wavy.cubicTo(-8f, -5f, -4f, 5f, 0f, 0f); wavy.cubicTo(4f, -5f, 8f, 5f, 12f, 0f)
         star.moveTo(0f, -1f); star.quadTo(0.12f, -0.12f, 1f, 0f); star.quadTo(0.12f, 0.12f, 0f, 1f)
         star.quadTo(-0.12f, 0.12f, -1f, 0f); star.quadTo(-0.12f, -0.12f, 0f, -1f); star.close()
+        heart.moveTo(0f, 0.95f)
+        heart.cubicTo(-0.35f, 0.62f, -1f, 0.25f, -1f, -0.28f); heart.cubicTo(-1f, -0.72f, -0.62f, -1f, -0.3f, -1f)
+        heart.cubicTo(-0.12f, -1f, 0f, -0.86f, 0f, -0.64f); heart.cubicTo(0f, -0.86f, 0.12f, -1f, 0.3f, -1f)
+        heart.cubicTo(0.62f, -1f, 1f, -0.72f, 1f, -0.28f); heart.cubicTo(1f, 0.25f, 0.35f, 0.62f, 0f, 0.95f); heart.close()
         moodT.snapTo(1f)
     }
 
@@ -109,13 +116,21 @@ class MascotView(ctx: Context) : View(ctx) {
         moodT.snapTo(0f); moodT.animateTo(1f)
     }
 
+    /** Give Pip someone's own colour (e.g. the partner's), crossfading from the current tint. */
+    fun setTint(color: Int) {
+        if (color == base) return
+        base = color
+        fromColor = currentBodyColor(); toColor = moodColor(mood)
+        moodT.snapTo(0f); moodT.animateTo(1f)
+    }
+
     private fun moodColor(m: Mood) = when (m) {
-        Mood.HAPPY -> pal.coral
-        Mood.HUNGRY -> blend(pal.coral, pal.sun, 0.35f)
-        Mood.THIRSTY -> blend(pal.coral, pal.sky, 0.28f)
-        Mood.PROUD -> blend(pal.coral, pal.rose, 0.3f)
-        Mood.SLEEPY -> blend(pal.coral, pal.plum, 0.32f)
-        Mood.CHEER -> blend(pal.coral, pal.sun, 0.18f)
+        Mood.HAPPY -> base
+        Mood.HUNGRY -> blend(base, pal.sun, 0.35f)
+        Mood.THIRSTY -> blend(base, pal.sky, 0.28f)
+        Mood.PROUD -> blend(base, pal.rose, 0.3f)
+        Mood.SLEEPY -> blend(base, pal.plum, 0.32f)
+        Mood.CHEER -> blend(base, pal.sun, 0.18f)
     }
 
     private fun currentBodyColor() = blend(fromColor, toColor, moodT.value)
@@ -139,6 +154,10 @@ class MascotView(ctx: Context) : View(ctx) {
     fun drink() = start(Act.DRINK, 2100)
     fun wave() = start(Act.WAVE, 1500)
     fun nod() = start(Act.NOD, 800)
+    /** Love reaction: heart eyes, deep blush, a happy sway and little hearts above the head. */
+    fun love() = start(Act.LOVE, 1900)
+    /** Hug reaction: arms wrap around, a big squish and a blush. */
+    fun hug() = start(Act.HUG, 1500)
     private fun giggle() = start(Act.GIGGLE, 560)
 
     private fun start(a: Act, ms: Long) {
@@ -187,6 +206,7 @@ class MascotView(ctx: Context) : View(ctx) {
     private var faceDy = 0f; private var tilt = 0f
     private var holding = false; private var sipping = false; private var eyesHappy = false
     private var faceOverride: Mood? = null
+    private var blush = 0f; private var heartEyes = false; private var heartsP = -1f; private var armsFront = false
 
     /** Jump curve: anticipation squash → stretch in air → landing squash with damped settle. */
     private fun jump(p: Float, height: Float) {
@@ -210,6 +230,7 @@ class MascotView(ctx: Context) : View(ctx) {
     private fun solve(now: Long) {
         jy = 0f; sx = 1f; sy = 1f; armL = REST; armR = REST; faceDy = 0f; tilt = 0f
         holding = false; sipping = false; eyesHappy = false; faceOverride = null
+        blush = 0f; heartEyes = false; heartsP = -1f; armsFront = false
         if (act == Act.NONE) return
         val p = (now - actStart) / actDur.toFloat()
         if (p >= 1f) { act = Act.NONE; return }
@@ -244,6 +265,23 @@ class MascotView(ctx: Context) : View(ctx) {
                 val s = sin(p * 5f * PI.toFloat()) * (1f - p)
                 sy = 1f - 0.1f * s; sx = 1f + 0.08f * s; eyesHappy = true; faceOverride = Mood.PROUD
             }
+            Act.LOVE -> {
+                val up = Motion.smooth(0f, 0.12f, p) * (1f - Motion.smooth(0.85f, 1f, p))
+                blush = up; heartEyes = p > 0.06f && p < 0.9f; heartsP = p
+                tilt = 5f * sin(p * 4f * PI.toFloat()) * up
+                val b = abs(sin(p * 4f * PI.toFloat())) * up
+                sy = 1f + 0.05f * b; sx = 1f - 0.035f * b; jy = -6f * b
+                armL = Motion.lerp(REST, 0.35f, up); armR = Motion.lerp(REST, 0.35f, up)
+                faceOverride = Mood.PROUD
+            }
+            Act.HUG -> {
+                val up = Motion.smooth(0f, 0.2f, p) * (1f - Motion.smooth(0.8f, 1f, p))
+                val wob = sin(p * 3f * PI.toFloat()) * up
+                sx = 1f + 0.12f * up + 0.03f * wob; sy = 1f - 0.1f * up - 0.02f * wob
+                armL = Motion.lerp(REST, -1.35f, up); armR = Motion.lerp(REST, -1.35f, up); armsFront = up > 0.35f
+                blush = up; eyesHappy = up > 0.2f; tilt = 2.5f * wob
+                faceOverride = Mood.PROUD
+            }
             Act.NONE -> {}
         }
     }
@@ -257,6 +295,7 @@ class MascotView(ctx: Context) : View(ctx) {
         var open = if (bl in 0L..159L) 1f - sin(PI.toFloat() * bl / 160f) else 1f
         if (lastLookAt != 0L && now - lastLookAt > 3500L) { lookX.animateTo(0f); lookY.animateTo(0f); lastLookAt = 0L }
         solve(now)
+        if (!reduced && act == Act.NONE) jy += -3f * (0.5f + 0.5f * sin(t * 2f * PI.toFloat() / 2.6f))   // gentle idle bob
         val breath = if (reduced) 0f else sin(t * 2f * PI.toFloat() / 3.4f)
         val faceMood = faceOverride ?: mood
         if (faceMood == Mood.SLEEPY) open = min(open, 0.42f)
@@ -288,13 +327,13 @@ class MascotView(ctx: Context) : View(ctx) {
         tmp.set(12f, -11f, 44f, 7f); c.drawOval(tmp, fill)
         // arms behind the body
         line.color = bodyDark; line.strokeWidth = 13f
-        drawArm(c, -1f, armL)
-        if (!holding) drawArm(c, 1f, armR)
+        if (!armsFront) { drawArm(c, -1f, armL); if (!holding) drawArm(c, 1f, armR) }
         // body + belly + soft highlight
         fill.color = bodyC; c.drawPath(body, fill)
         fill.color = bellyC; c.drawOval(belly, fill)
         fill.color = withAlpha(0xFFFFFFFF.toInt(), 0.22f)
         tmp.set(-44f, -138f, -14f, -112f); c.save(); c.rotate(-28f, -29f, -125f); c.drawOval(tmp, fill); c.restore()
+        if (armsFront) { line.color = bodyDark; line.strokeWidth = 13f; drawArm(c, -1f, armL); drawArm(c, 1f, armR) }
 
         // water inside
         val wl = water.value
@@ -334,6 +373,16 @@ class MascotView(ctx: Context) : View(ctx) {
                 fill.color = withAlpha(when (i % 3) { 0 -> pal.sun; 1 -> pal.mint; else -> pal.sky }, 1f - spark)
                 c.save(); c.translate(cx + cos(a) * d, cy + sin(a) * d * 0.8f); val k = 7f * (1f - spark * 0.5f); c.scale(k, k)
                 c.drawPath(star, fill); c.restore()
+            }
+        }
+        if (heartsP in 0f..1f) {
+            for (i in 0 until 3) {
+                val q = Motion.clamp01((heartsP - 0.12f - i * 0.18f) / 0.55f)
+                if (q <= 0f || q >= 1f) continue
+                val hx = 110f + (i - 1) * 42f + sin(q * 9f + i) * 6f
+                val hy = 262f + jy - 160f - 60f * q
+                fill.color = withAlpha(if (i == 1) pal.rose else blend(pal.rose, pal.coral, 0.4f), 1f - q * q)
+                c.save(); c.translate(hx, hy); val k = 9f + 5f * Motion.easeOutBack(min(1f, q * 3f)); c.scale(k, k); c.drawPath(heart, fill); c.restore()
             }
         }
         if (faceMood == Mood.SLEEPY && !reduced) {
@@ -377,13 +426,18 @@ class MascotView(ctx: Context) : View(ctx) {
         val ink = pal.ink.let { if (pal.isDark) 0xFF1D1B2C.toInt() else it }
         val closedHappy = eyesHappy || m == Mood.PROUD
         // cheeks
-        if (m == Mood.HAPPY || m == Mood.PROUD || m == Mood.CHEER || eyesHappy) {
-            fill.color = withAlpha(pal.rose, 0.32f)
+        if (m == Mood.HAPPY || m == Mood.PROUD || m == Mood.CHEER || eyesHappy || blush > 0f) {
+            fill.color = withAlpha(pal.rose, 0.32f + 0.4f * blush)
             tmp.set(-52f, -90f, -34f, -80f); c.drawOval(tmp, fill)
             tmp.set(34f, -90f, 52f, -80f); c.drawOval(tmp, fill)
         }
         for (side in -1..1 step 2) {
             val ex = 24f * side; val ey = -104f
+            if (heartEyes) {
+                fill.color = pal.rose
+                c.save(); c.translate(ex, ey); val k = 15f + 1.5f * sin(t * 14f); c.scale(k, k); c.drawPath(heart, fill); c.restore()
+                continue
+            }
             if (closedHappy) {
                 line.color = ink; line.strokeWidth = 5f
                 c.save(); c.translate(ex, ey); c.drawPath(happyEye, line); c.restore()

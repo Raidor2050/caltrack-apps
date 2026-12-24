@@ -15,7 +15,8 @@ enum class FoodCategory(val label: String, val emoji: String) {
  * tags: diet/allergen tags used by the planner's filters. Use only these:
  *  "vegetarian","vegan","beef","mutton","chicken","fish","seafood","pork","egg","dairy",
  *  "gluten","nuts","soy","spicy","fried","sweet","high_protein","high_fiber","low_cal",
- *  "low_fodmap" (recipes: no onion/garlic, small dal portions, low-FODMAP fruit, lactose-free; gentle for IBS)
+ *  "low_fodmap" (recipes: no onion/garlic, small dal portions, low-FODMAP fruit, lactose-free; gentle for IBS),
+ *  "core" (recipes only: the household's own staples and favourite dishes; the planner builds most of each week from them)
  * keywords: lower-case words matched against on-device photo labels and search (e.g. "rice","curry","noodle").
  */
 data class Food(

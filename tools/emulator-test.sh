@@ -1,0 +1,177 @@
+#!/usr/bin/env bash
+# Drives both CalTrack apps on a running emulator/device through adb + uiautomator.
+#   tools/emulator-test.sh repro121   install the published 1.2.1 APKs (docs/) and reproduce the pairing crash
+#   tools/emulator-test.sh full       install build/CalTrack-*.apk: setup, every tab, sync, nudge, monkey
+# Writes screenshots, ui dumps and logcat to $OUT (default emu-out). In "full" mode exits 1 on a crash or ANR.
+set -uo pipefail
+MODE="${1:-full}"
+OUT="${OUT:-emu-out}"; mkdir -p "$OUT"
+PR=com.raiyan.caltrack.raiyan; PA=com.raiyan.caltrack.afra
+if [ "$MODE" = repro121 ]; then APK_R=docs/CalTrack-Raiyan.apk; APK_A=docs/CalTrack-Afra.apk
+else APK_R="${APK_R:-build/CalTrack-Raiyan.apk}"; APK_A="${APK_A:-build/CalTrack-Afra.apk}"; fi
+FAILS=()
+log() { echo "[$(date +%H:%M:%S)] $*"; }
+fail() { log "FAIL: $*"; FAILS+=("$*"); }
+shot() { adb exec-out screencap -p > "$OUT/$1.png" 2>/dev/null || true; }
+
+# --- uiautomator helpers -------------------------------------------------------------------------
+dump() { # dump [name] -> $OUT/ui.xml (and a named copy)
+  for _ in 1 2 3; do
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml > "$OUT/ui.xml" 2>/dev/null && grep -q '<hierarchy' "$OUT/ui.xml" && break
+    sleep 1
+  done
+  [ -n "${1:-}" ] && cp "$OUT/ui.xml" "$OUT/ui-$1.xml"; true
+}
+# find REGEX [ATTR-FILTER]: prints "x y" of the first node whose text or content-desc matches REGEX (case-insensitive)
+find_node() {
+  python3 - "$OUT/ui.xml" "$1" "${2:-}" <<'PY'
+import sys, re, xml.etree.ElementTree as ET
+path, pat, cls = sys.argv[1], re.compile(sys.argv[2], re.I), sys.argv[3]
+try: root = ET.parse(path).getroot()
+except Exception: sys.exit(1)
+for n in root.iter('node'):
+    if cls and n.get('class') != cls: continue
+    t, d = n.get('text') or '', n.get('content-desc') or ''
+    if pat.search(t) or pat.search(d):
+        m = re.findall(r'\d+', n.get('bounds', ''))
+        if len(m) == 4:
+            x1, y1, x2, y2 = map(int, m)
+            if x2 > x1 and y2 > y1: print((x1 + x2) // 2, (y1 + y2) // 2); sys.exit(0)
+sys.exit(1)
+PY
+}
+screen_text() { python3 -c "
+import sys,xml.etree.ElementTree as ET
+try:
+  r=ET.parse(sys.argv[1]).getroot(); print('\n'.join(filter(None,[(n.get('text') or n.get('content-desc') or '') for n in r.iter('node')])))
+except Exception: pass" "$OUT/ui.xml"; }
+has() { dump; screen_text | grep -Eiq -- "$1"; }
+# tap REGEX [scrolls]: tap the first match, scrolling up to N times to find it
+tap() {
+  local pat="$1" tries="${2:-6}" xy
+  for ((i = 0; i <= tries; i++)); do
+    dump
+    if xy=$(find_node "$pat"); then adb shell input tap $xy; sleep 1.2; return 0; fi
+    adb shell input swipe 540 1700 540 700 350; sleep 0.8
+  done
+  log "no element matching /$pat/"; return 1
+}
+scroll_top() { for _ in 1 2 3 4; do adb shell input swipe 540 600 540 1800 250; done; sleep 0.5; }
+allow_dialogs() { for _ in 1 2; do dump; xy=$(find_node '^(Allow|ALLOW|While using the app)$') && { adb shell input tap $xy; sleep 1; }; done; true; }
+launch() { adb shell am force-stop "$1"; adb shell am start -W -n "$1/com.raiyan.caltrack.MainActivity" >/dev/null 2>&1 || adb shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; allow_dialogs; }
+alive() { adb shell pidof "$1" >/dev/null 2>&1; }
+
+crash_count() { adb logcat -d 2>/dev/null | grep -cE "FATAL EXCEPTION|ANR in com\.raiyan" || true; }
+save_logcat() { adb logcat -d -v threadtime > "$OUT/logcat-$1.txt" 2>/dev/null || true; }
+extract_crashes() { # prints every crash block (FATAL EXCEPTION .. end of AndroidRuntime lines)
+  adb logcat -d -v brief AndroidRuntime:E ActivityManager:E '*:S' 2>/dev/null | grep -E -A60 "FATAL EXCEPTION|ANR in com\.raiyan" | grep -E "AndroidRuntime|ANR|ActivityManager" | head -200
+}
+
+# first run: tap through onboarding (Next ... Start), answering system dialogs; stop when the tab bar shows
+onboard() {
+  local pkg="$1" who="$2"
+  for step in $(seq 1 12); do
+    allow_dialogs
+    dump "onboard-$who-$step"
+    if find_node '^Today$' >/dev/null && ! find_node '^(Next|Start|Continue|Get started|Let.s go|Done|Skip)$' >/dev/null; then log "$who: setup done"; return 0; fi
+    local xy
+    if xy=$(find_node '^(Start|Get started|Let.s go|Done|Finish)$'); then adb shell input tap $xy
+    elif xy=$(find_node '^(Next|Continue)$'); then adb shell input tap $xy
+    elif xy=$(find_node '^Skip$'); then adb shell input tap $xy
+    else adb shell input swipe 540 1700 540 700 300; fi
+    sleep 1.5
+    alive "$pkg" || { fail "$who died during setup"; return 1; }
+  done
+  shot "onboard-$who-stuck"; log "$who: could not confirm setup finished"; return 1
+}
+open_profiles() { scroll_top; tap '^Profiles( and settings)?$|Profiles & settings|^Settings$' 2 || tap 'Profile' 2; sleep 1; }
+
+install_both() {
+  adb uninstall "$PR" >/dev/null 2>&1; adb uninstall "$PA" >/dev/null 2>&1
+  adb install -r -g "$APK_R" && adb install -r -g "$APK_A" || { fail "install failed"; return 1; }
+  for p in $PR $PA; do adb shell pm grant "$p" android.permission.POST_NOTIFICATIONS 2>/dev/null || true; done
+}
+
+adb wait-for-device; adb logcat -c
+adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
+adb shell input keyevent 82 || true
+log "mode=$MODE  apks: $APK_R $APK_A"
+install_both || exit 1
+
+if [ "$MODE" = repro121 ]; then
+  # ---------------- reproduce: "the app keeps crashing after trying to pair with a code" ----------------
+  launch $PR; onboard $PR raiyan; shot r1-today
+  open_profiles; shot r2-profiles
+  tap 'Create a pairing code' 8 || fail "no 'Create a pairing code' button"
+  sleep 3; dump r3-code; shot r3-code
+  CODE=$(grep -oE '[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}' "$OUT/ui.xml" | head -1)
+  log "pairing code on Raiyan's screen: ${CODE:-<none>}"; echo "${CODE:-}" > "$OUT/code.txt"
+  launch $PA; onboard $PA afra; open_profiles; shot a1-profiles
+  for i in 1 2 3 4 5 6; do dump; xy=$(find_node "code" android.widget.EditText) && break; adb shell input swipe 540 1700 540 900 300; sleep 0.8; done
+  if [ -n "${xy:-}" ] && [ -n "$CODE" ]; then adb shell input tap $xy; sleep 0.5; adb shell input text "$CODE"; adb shell input keyevent 111; sleep 0.8
+    tap 'Pair with this code|^Join$' 3 || fail "no Join button"
+  else fail "couldn't find the code field or the code"; fi
+  sleep 25; shot a2-after-join; alive $PA || log "Afra app is no longer running after Join"
+  for round in 1 2; do
+    log "reopen round $round"
+    launch $PR; sleep 15; shot "reopen$round-raiyan"; alive $PR || log "Raiyan app died after reopen"
+    open_profiles; tap 'Sync now' 3 && sleep 20; shot "reopen$round-raiyan-sync"
+    launch $PA; sleep 15; shot "reopen$round-afra"; alive $PA || log "Afra app died after reopen"
+    open_profiles; tap 'Sync now' 3 && sleep 20; shot "reopen$round-afra-sync"
+  done
+  save_logcat repro121; extract_crashes > "$OUT/crashes.txt"
+  N=$(grep -c "FATAL EXCEPTION" "$OUT/crashes.txt" || true)
+  log "crashes captured: $N"; cat "$OUT/crashes.txt"
+  { echo "## 1.2.1 pairing repro: $N FATAL EXCEPTION(s)"; echo '```'; head -80 "$OUT/crashes.txt"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  exit 0
+fi
+
+# ---------------- full run on the freshly built APKs ----------------
+for pair in "$PR:raiyan" "$PA:afra"; do
+  pkg=${pair%%:*}; who=${pair##*:}
+  launch "$pkg"; onboard "$pkg" "$who" || true; shot "$who-01-today"
+  for t in Plan Insights Move Today; do
+    if tap "^$t\$" 0; then sleep 1.5; shot "$who-tab-$t"; else fail "$who: tab $t not found"; fi
+    alive "$pkg" || { fail "$who died on tab $t"; launch "$pkg"; }
+  done
+  dump; xy=$(find_node '^(Add|Log)$') && { adb shell input tap $xy; sleep 1.5; shot "$who-add"; adb shell input keyevent 4; sleep 1; }
+  open_profiles; shot "$who-profiles"
+  tap 'Sync now' 8 || fail "$who: no 'Sync now' button"
+  sleep 15; shot "$who-synced"
+done
+# second round so each app has read the other's freshly published snapshot
+for pair in "$PR:raiyan:Afra" "$PA:afra:Raiyan"; do
+  IFS=: read -r pkg who partner <<<"$pair"
+  launch "$pkg"; open_profiles; tap 'Sync now' 8; sleep 20
+  scroll_top; ok=0
+  for i in 1 2 3 4 5 6 7 8; do dump "$who-syncline-$i"
+    if screen_text | grep -Eiq "$partner.{0,40}(synced|updated|last sync)|(synced|in sync).{0,40}$partner"; then ok=1; break; fi
+    adb shell input swipe 540 1600 540 900 300; sleep 0.8; done
+  shot "$who-syncline"
+  [ $ok = 1 ] && log "$who shows $partner's sync line" || fail "$who: no sync line for $partner"
+done
+# nudge: Raiyan -> Afra "I love you"
+adb shell dumpsys notification --noredact > "$OUT/notif-before.txt" 2>/dev/null
+launch $PR; scroll_top
+if tap 'Nudge|Send love|I love you' 8; then sleep 1; tap 'I love you' 4 || true; sleep 1; tap '^Send( nudge)?$' 2 || true; shot raiyan-nudge-sent
+else fail "raiyan: no nudge control"; fi
+launch $PA; got=0
+for i in $(seq 1 12); do
+  [ $((i % 3)) = 0 ] && { open_profiles; tap 'Sync now' 6; adb shell input keyevent 4; }
+  adb shell dumpsys notification --noredact > "$OUT/notif-afra.txt" 2>/dev/null
+  if grep -A40 "pkg=$PA" "$OUT/notif-afra.txt" | grep -Eiq "love|nudge|Raiyan"; then got=1; break; fi
+  sleep 10
+done
+[ $got = 1 ] && log "Afra got the nudge notification" || fail "Afra: no nudge notification within 2 minutes"
+shot afra-after-nudge
+# monkey
+for p in $PR $PA; do
+  adb shell monkey -p "$p" --throttle 50 -s 42 --pct-syskeys 0 --ignore-security-exceptions 3000 > "$OUT/monkey-$p.txt" 2>&1 || fail "monkey reported a problem in $p"
+  grep -E "CRASH|ANR" "$OUT/monkey-$p.txt" | head -5
+done
+save_logcat full; extract_crashes > "$OUT/crashes.txt"
+grep -qE "FATAL EXCEPTION|ANR in com\.raiyan" "$OUT/crashes.txt" && fail "crash/ANR in logcat (see crashes.txt)"
+{ echo "## Emulator full run"; for f in "${FAILS[@]}"; do echo "- FAIL: $f"; done; [ ${#FAILS[@]} = 0 ] && echo "All checks passed";
+  echo '```'; head -60 "$OUT/crashes.txt"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+log "failures: ${#FAILS[@]}"; printf ' - %s\n' "${FAILS[@]}"
+[ ${#FAILS[@]} = 0 ]
