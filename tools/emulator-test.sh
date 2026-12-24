@@ -150,7 +150,7 @@ if [ "$MODE" = update ]; then
     launch $PR
     for _ in 1 2 3; do dump; xy=$(find_node '^(Close sheet|Not now|Maybe later|Later)$') || break; adb shell input tap $xy; sleep 1.5; done
     open_profiles; has 'App updates|Update address|Profiles' || { sleep 1; open_profiles; }
-    for _ in $(seq 1 14); do has 'Check for updates' && break; swipe_up; done
+    for _ in $(seq 1 40); do has "Check for updates" && break; swipe_up; done
     has 'Check for updates' || { fail "no 'Check for updates' button"; return 1; }
     swipe_up; dump
     xy=$(find_node 'Leave empty for the CalTrack|raw\.githubusercontent|^https://' android.widget.EditText) || xy=$(find_node '^' android.widget.EditText | tail -1)
