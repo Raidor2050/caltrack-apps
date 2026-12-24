@@ -10,6 +10,10 @@ Template:
 - Anything the next person should know (open bugs, half-done work, things to test on a real phone).
 ```
 
+## 2026-12-24 (night) · Raiyan (with Claude)
+- Galaxy Fit3: no direct connection possible (it runs Samsung's own system, pairs only through Galaxy Wearable, no public Bluetooth data profile). Added a Fit3 hop-by-hop guide instead.
+- Second route under review: the Samsung Health Data SDK reads Samsung Health directly. Needs a Samsung developer account and the SDK download (owner accepts the terms), partner registration of each app's package name and signing SHA-256 for normal use; developer mode is for testing only.
+
 ## 2026-12-24 (later) · Raiyan (with Claude)
 - 1.3.4/1.3.5: Samsung Health wasn't visible to CalTrack (Android package visibility; fixed with <queries>). Steps now use max(aggregate, best single source's raw records) per day because Health Connect totals skip apps outside its priority list. Added an in-app connection check (screens/HealthGuide.kt).
 - Samsung Health only writes into Health Connect once it has write permission there (Health Connect → App permissions → Samsung Health) and its own sharing switch is on. Health Connect lets apps read only from 30 days before the first grant.

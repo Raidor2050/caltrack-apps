@@ -15,22 +15,22 @@
   },
   "v2": {
     "raiyan": {
-      "versionCode": 10,
-      "versionName": "1.3.5",
-      "file": "CalTrack-Raiyan-1.3.5.ctu",
-      "sha256": "430ae268425a7b799dd81fe7c268b8909b73da7bf42b58f22ccf9e426f79cf6b",
-      "apkSha256": "15070864149a29f60483abc2468b44fc4aff2476b98538fb5635cf2b4c34c3a2",
+      "versionCode": 11,
+      "versionName": "1.3.6",
+      "file": "CalTrack-Raiyan-1.3.6.ctu",
+      "sha256": "8e004e511960e5d758e4ed260f8a1fd7fffad562081724cccba56dbb09ade4f0",
+      "apkSha256": "b3aa69e0fb89f7eb1cc53efe9d8fdfc1ea1f7636e563548ee6937a40def9bec9",
       "size": 1496334,
-      "notes": "Step-by-step health connection check, and steps from Samsung Health even when Health Connect's totals miss them."
+      "notes": "Galaxy Fit3 guide in the health connection check."
     },
     "afra": {
-      "versionCode": 10,
-      "versionName": "1.3.5",
-      "file": "CalTrack-Afra-1.3.5.ctu",
-      "sha256": "ca96bc30951e11eadc19976422d04c2a6dd8cb53a4c0d01381cd04c9c3f5b7d7",
-      "apkSha256": "fde40b9605a82c8ede08d0e2138540b4c151018abf0321984be7aeb086cd0ff3",
+      "versionCode": 11,
+      "versionName": "1.3.6",
+      "file": "CalTrack-Afra-1.3.6.ctu",
+      "sha256": "61360c37ac4e889c713c92aa181bdea11e110e4ea86b3c0b4763c94db1312d26",
+      "apkSha256": "c70a1050830ed2cbe757f3bcde2906373ebd557765769b3bcc5e23258b623499",
       "size": 1496334,
-      "notes": "Step-by-step health connection check, and steps from Samsung Health even when Health Connect's totals miss them."
+      "notes": "Galaxy Fit3 guide in the health connection check."
     }
   }
 }

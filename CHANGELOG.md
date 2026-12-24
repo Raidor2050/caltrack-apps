@@ -2,6 +2,9 @@
 
 Newest first. Each release ships as two apps (Raiyan's and Afra's) built from this repo. Add an entry here before every release; the first line of your entry is a good patch note for the release workflow.
 
+## 1.3.6 · 24 Dec 2026
+- Galaxy Fit3 guide in the health connection check: band → Galaxy Wearable → Samsung Health → Health Connect → CalTrack, with buttons to open Galaxy Wearable and Samsung Health.
+
 ## 1.3.5 · 24 Dec 2026
 - Health connection check (Sleep → "Step-by-step connection check"): checks Android version, Health Connect, CalTrack's access, and which apps shared data in the last 7 days, with a fix and a button for each step.
 - Steps: per day, the larger of Health Connect's total and Samsung Health's own records, so steps still come in when Samsung Health isn't in Health Connect's priority list. Reads more records per check.

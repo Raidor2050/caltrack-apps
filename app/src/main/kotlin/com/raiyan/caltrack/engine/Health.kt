@@ -72,6 +72,12 @@ object Health {
     /** Health Connect's home screen (where every app's access is managed). */
     fun openHome(a: Activity): Boolean = runCatching { a.startActivity(Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); true }.getOrDefault(false)
 
+    /** Opens Galaxy Wearable, the app a Galaxy Fit or Watch pairs and syncs through. */
+    fun openGalaxyWearable(a: Activity): Boolean = runCatching {
+        val i = a.packageManager.getLaunchIntentForPackage("com.samsung.android.app.watchmanager") ?: return false
+        a.startActivity(i); true
+    }.getOrDefault(false)
+
     /** Opens Samsung Health, where its Health Connect sharing is switched on. */
     fun openSamsungHealth(a: Activity): Boolean = runCatching {
         val i = a.packageManager.getLaunchIntentForPackage("com.sec.android.app.shealth") ?: return false

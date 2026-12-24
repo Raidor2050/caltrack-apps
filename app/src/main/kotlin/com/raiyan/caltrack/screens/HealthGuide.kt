@@ -26,6 +26,22 @@ object HealthGuide {
         fun step(ok: Boolean?, title: String, caption: String) =
             steps.addView(listRow(a, when (ok) { true -> "✅"; false -> "⚠️"; null -> "⏳" }, title, caption, if (ok == true) p.mint else p.sun))
 
+        /** Galaxy Fit3 (or a Galaxy Watch): band → Galaxy Wearable → Samsung Health → Health Connect → CalTrack. */
+        fun fit3() {
+            steps.addView(text(a, TextStyle.LABEL, p.inkSoft, "WEARING A GALAXY FIT3?"), LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(a, 16) })
+            steps.addView(text(a, TextStyle.CAPTION, p.inkSoft,
+                "The band can't talk to other apps directly: its data goes band → Galaxy Wearable → Samsung Health → Health Connect → CalTrack. Check each hop:"),
+                LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(a, 4) })
+            listOf(
+                Triple("⌚", "Band connected", "Open Galaxy Wearable: the Fit3 should say Connected. Keep Bluetooth on and the band near the phone."),
+                Triple("🔄", "Band synced to Samsung Health", "Open Samsung Health and pull down on Home to sync. Today's steps from the band should show there first."),
+                Triple("🔗", "Samsung Health shares to Health Connect", "Health Connect → App permissions → Samsung Health → Allow all, and in Samsung Health → Settings → Health Connect, sharing on."),
+                Triple("✅", "CalTrack reads it", "Come back here and tap Check again. The first sync can take a few minutes.")
+            ).forEach { (e, t, c) -> steps.addView(listRow(a, e, t, c, p.sky)) }
+            steps.addView(link("Open Galaxy Wearable") { if (!Health.openGalaxyWearable(a)) Snack.show(a, "Galaxy Wearable isn't on this phone. Install it from Galaxy Store or Play Store to pair the band.", "⌚") })
+            steps.addView(link("Open Samsung Health") { if (!Health.openSamsungHealth(a)) Snack.show(a, "Samsung Health isn't on this phone", "⌚") })
+        }
+
         fun render(diag: Map<String, Map<String, Int>>?, err: String?) {
             steps.removeAllViews()
             // 1. Android version
@@ -33,7 +49,7 @@ object HealthGuide {
             step(sdkOk, "1. Android 14 or newer",
                 if (sdkOk) "This phone runs Android ${Build.VERSION.RELEASE}." else
                 "This phone runs Android ${Build.VERSION.RELEASE}. Reading Samsung Health needs Android 14 (One UI 6) or newer: Settings → Software update. Logging sleep by hand still works.")
-            if (!sdkOk) return
+            if (!sdkOk) { fit3(); return }
             // 2. Health Connect
             val avail = Health.available(a)
             step(avail, "2. Health Connect is on this phone",
@@ -70,7 +86,9 @@ object HealthGuide {
             } else if (samsung) {
                 step(true, "5. Samsung Health is sharing", "Tap Check again any time. CalTrack also reads every 5 minutes while it's open.")
             }
+            fit3()
         }
+
         render(null, null)
         fun check() {
             refresh.setLoading(true)
