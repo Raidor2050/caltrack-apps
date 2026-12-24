@@ -1,0 +1,633 @@
+  bash arg: -p
+  bash arg: com.raiyan.caltrack.afra
+  bash arg: --throttle
+  bash arg: 50
+  bash arg: -s
+  bash arg: 42
+  bash arg: --pct-syskeys
+  bash arg: 0
+  bash arg: --ignore-security-exceptions
+  bash arg: 3000
+args: [-p, com.raiyan.caltrack.afra, --throttle, 50, -s, 42, --pct-syskeys, 0, --ignore-security-exceptions, 3000]
+ arg: "-p"
+ arg: "com.raiyan.caltrack.afra"
+ arg: "--throttle"
+ arg: "50"
+ arg: "-s"
+ arg: "42"
+ arg: "--pct-syskeys"
+ arg: "0"
+ arg: "--ignore-security-exceptions"
+ arg: "3000"
+data="com.raiyan.caltrack.afra"
+arg="--throttle" mCurArgData="null" mNextArg=3 argwas="--throttle" nextarg="50"
+data="50"
+data="42"
+arg="--pct-syskeys" mCurArgData="null" mNextArg=7 argwas="--pct-syskeys" nextarg="0"
+data="0"
+arg="--ignore-security-exceptions" mCurArgData="null" mNextArg=9 argwas="--ignore-security-exceptions" nextarg="3000"
+// NOT RESPONDING: com.raiyan.caltrack.afra (pid 11009)
+ANR in com.raiyan.caltrack.afra (com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity)
+PID: 11009
+Reason: Input dispatching timed out (a4e1808 com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity (server) is not responding. Waited 5000ms for KeyEvent(deviceId=-1, eventTime=981979000000, source=KEYBOARD, displayId=-1, action=DOWN, flags=0x00000008, keyCode=DPAD_RIGHT(22), scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000)
+Parent: com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity
+ErrorId: deceff2f-2aa4-471d-85e1-1483926798fb
+Frozen: false
+Load: 1.71 / 1.36 / 1.48
+----- Output from /proc/pressure/memory -----
+some avg10=0.00 avg60=0.01 avg300=0.14 total=11733544
+full avg10=0.00 avg60=0.00 avg300=0.00 total=1803200
+----- End output from /proc/pressure/memory -----
+----- Output from /proc/pressure/cpu -----
+some avg10=4.97 avg60=6.93 avg300=6.97 total=138561065
+full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+----- End output from /proc/pressure/cpu -----
+----- Output from /proc/pressure/io -----
+some avg10=0.00 avg60=0.05 avg300=0.21 total=12973173
+full avg10=0.00 avg60=0.00 avg300=0.00 total=1602011
+----- End output from /proc/pressure/io -----
+
+CPU usage from 40301ms to -3ms ago (2026-12-24 12:55:57.526 to 2026-12-24 12:56:37.830):
+  73% 11009/com.raiyan.caltrack.afra: 67% user + 6.2% kernel / faults: 203993 minor 8247 major
+  7.9% 10447/com.raiyan.caltrack.raiyan: 7.8% user + 0.1% kernel / faults: 15701 minor 1 major
+  3.8% 523/system_server: 2% user + 1.7% kernel / faults: 2147 minor 9 major
+  3.1% 1528/com.google.android.inputmethod.latin: 1.8% user + 1.3% kernel / faults: 10754 minor 6 major
+  2.8% 389/android.hardware.graphics.composer3-service.ranchu: 0.1% user + 2.7% kernel / faults: 3 minor
+  0.7% 357/android.hardware.sensors-service.multihal: 0.4% user + 0.2% kernel
+  0.6% 401/surfaceflinger: 0.3% user + 0.2% kernel / faults: 54 minor 1 major
+  0.4% 7933/kworker/1:0-virtio_vsock: 0% user + 0.4% kernel
+  0.3% 346/android.hardware.graphics.allocator@3.0-service.ranchu: 0% user + 0.3% kernel
+  0.2% 398/audioserver: 0.1% user + 0% kernel / faults: 2 minor
+58% TOTAL: 50% user + 8.7% kernel + 0% iowait + 0% softirq
+CPU usage from 12ms to 399ms later (2026-12-24 12:56:37.838 to 2026-12-24 12:56:38.226):
+  52% 523/system_server: 31% user + 21% kernel / faults: 2402 minor 34 major
+    34% 531/Signal Catcher: 23% user + 10% kernel
+    7.9% 534/HeapTaskDaemon: 5.2% user + 2.6% kernel
+    5.2% 11417/AnrAuxiliaryTas: 0% user + 5.2% kernel
+    2.6% 536/FinalizerDaemon: 2.6% user + 0% kernel
+    2.6% 539/binder:523_2: 0% user + 2.6% kernel
+  45% 1528/com.google.android.inputmethod.latin: 26% user + 18% kernel / faults: 2645 minor 2 major
+    34% 1539/Signal Catcher: 21% user + 13% kernel
+    5.3% 11262/binder:1528_D: 5.3% user + 0% kernel
+  82% 11009/com.raiyan.caltrack.afra: 77% user + 4.8% kernel / faults: 2031 minor 1 major
+    72% 11009/n.caltrack.afra: 67% user + 4.8% kernel
+    4.8% 11016/HeapTaskDaemon: 4.8% user + 0% kernel
+  2.6% 389/android.hardware.graphics.composer3-service.ranchu: 2.6% user + 0% kernel
+    2.6% 435/binder:389_3: 0% user + 2.6% kernel
+    2.6% 436/binder:389_2: 0% user + 2.6% kernel
+  2.6% 401/surfaceflinger: 0% user + 2.6% kernel
+  2.6% 457/logcat: 0% user + 2.6% kernel
+  2.6% 1097/com.google.android.apps.nexuslauncher: 2.6% user + 0% kernel / faults: 7 minor
+100% TOTAL: 75% user + 24% kernel
+Package is 100% loaded.
+
+procrank:
+  PID       Vss      Rss      Pss      Uss     Swap    PSwap    USwap  cmdline
+ 2580       96K       0K       0K       0K      12K       3K       0K  abb
+                           ------   ------   ------   ------   ------  ------
+                               0K       0K      12K       3K       0K  TOTAL
+
+ZRAM: 0K physical used for 398592K in swap (1900908K total swap)
+ RAM: 2534552K total, 170328K free, 15936K buffers, 1087728K cached, 22048K shmem, 180832K slab
+// procrank status was 0
+anr traces:
+// anr traces status was 1
+meminfo:
+Applications Memory Usage (in Kilobytes):
+Uptime: 993073 Realtime: 993073
+
+
+Total RSS by process:
+    333,200K: com.google.android.googlequicksearchbox:search (pid 1778)
+    305,128K: system (pid 523)
+    282,832K: com.google.android.inputmethod.latin (pid 1528)
+    228,232K: com.google.android.gms.persistent (pid 5369)
+    209,308K: com.google.android.gms (pid 5440)
+    202,764K: com.android.systemui (pid 843)
+    180,124K: com.google.android.googlequicksearchbox:interactor (pid 1677)
+    174,844K: com.google.android.apps.messaging (pid 4346)
+    167,420K: com.google.android.apps.nexuslauncher (pid 1097 / activities)
+    164,480K: com.raiyan.caltrack.raiyan (pid 10447 / activities)
+    160,276K: com.raiyan.caltrack.afra (pid 11009 / activities)
+    152,928K: com.google.android.gms.unstable (pid 3381)
+    146,800K: com.google.android.youtube (pid 1783)
+    146,780K: com.google.android.googlequicksearchbox (pid 4797)
+    143,424K: com.google.android.as (pid 1620)
+    135,708K: com.google.android.apps.messaging:rcs (pid 4959)
+    122,956K: com.google.android.gms.ui (pid 5616)
+    121,560K: com.android.commands.monkey (pid 11356)
+    116,796K: com.android.phone (pid 1051)
+    110,544K: com.google.android.gm (pid 3961)
+    107,388K: com.google.android.dialer (pid 2848)
+    106,388K: zygote64 (pid 336)
+    104,244K: com.google.android.apps.wellbeing (pid 1535)
+    104,076K: com.android.chrome (pid 10174)
+     98,408K: com.google.android.providers.media.module (pid 1619)
+     97,908K: com.google.android.tts (pid 2470)
+     97,604K: com.android.networkstack.process (pid 1005)
+     92,804K: com.google.android.bluetooth (pid 1027)
+     84,868K: android.process.acore (pid 1654)
+     80,932K: com.google.android.projection.gearhead:shared (pid 3901)
+     77,304K: com.google.process.gservices (pid 1730)
+     77,152K: com.google.process.gapps (pid 10471)
+     76,448K: com.android.emulator.multidisplay (pid 1703)
+     74,336K: com.google.android.ext.services (pid 1533)
+     73,380K: com.android.se (pid 1028)
+     59,260K: webview_zygote (pid 988)
+     21,456K: surfaceflinger (pid 401)
+     15,824K: audioserver (pid 398)
+     12,812K: mediaserver (pid 469)
+     12,252K: media.extractor (pid 464)
+     10,700K: cameraserver (pid 459)
+      9,716K: keystore2 (pid 160)
+      8,872K: android.hardware.graphics.composer3-service.ranchu (pid 389)
+      8,676K: netd (pid 335)
+      8,104K: media.swcodec (pid 478)
+      7,976K: adbd (pid 414)
+      7,628K: logd (pid 132)
+      7,572K: android.hardware.graphics.allocator@3.0-service.ranchu (pid 346)
+      6,836K: android.hardware.media.c2@1.0-service-goldfish (pid 348)
+      6,740K: android.hardware.camera.provider.ranchu (pid 343)
+      6,588K: media.metrics (pid 466)
+      6,428K: android.hardware.security.keymint-service (pid 163)
+      6,412K: libgoldfish-rild (pid 475)
+      6,376K: android.hardware.drm-service.widevine (pid 397)
+      6,276K: android.hardware.neuralnetworks-service-sample-all (pid 349)
+      6,156K: android.hardware.neuralnetworks-shim-service-sample (pid 356)
+      5,988K: android.hardware.neuralnetworks-service-sample-limited (pid 355)
+      5,980K: android.hardware.audio.service (pid 341)
+      5,716K: gpuservice (pid 400)
+      5,624K: vold (pid 150)
+      5,328K: statsd (pid 334)
+      5,324K: drmserver (pid 439)
+      5,224K: installd (pid 463)
+      5,176K: wpa_supplicant (pid 830)
+      5,156K: wificond (pid 472)
+      5,140K: android.hardware.health-service.example (pid 347)
+      5,104K: android.hardware.wifi-service (pid 367)
+      5,020K: android.hardware.sensors-service.multihal (pid 357)
+      4,972K: credstore (pid 399)
+      4,968K: storaged (pid 471)
+      4,868K: android.hardware.bluetooth-service.default (pid 382)
+      4,836K: android.hardware.camera.provider@2.7-service-google (pid 344)
+      4,680K: android.system.suspend-service (pid 159)
+      4,632K: android.hardware.power-service.example (pid 392)
+      4,628K: android.hardware.vibrator-service.example (pid 395)
+      4,600K: gatekeeperd (pid 489)
+      4,536K: android.hardware.gnss-service.ranchu (pid 978)
+      4,464K: android.hardware.usb-service.example (pid 359)
+      4,444K: dumpsys (pid 11433)
+      4,408K: android.hardware.biometrics.fingerprint-service.ranchu (pid 806)
+      4,404K: android.hardware.power.stats-service.example (pid 393)
+      4,328K: init (pid 1)
+      4,276K: lmkd (pid 134)
+      4,240K: android.hardware.biometrics.face-service.example (pid 388)
+      4,240K: incidentd (pid 462)
+      4,236K: android.hardware.cas-service.example (pid 386)
+      4,164K: android.hardware.rebootescrow-service.default (pid 394)
+      4,120K: android.hardware.lights-service.example (pid 391)
+      4,108K: android.hardware.identity-service.example (pid 390)
+      4,072K: abb (pid 2580)
+      4,060K: android.hardware.authsecret-service.example (pid 342)
+      4,036K: android.hardware.contexthub-service.example (pid 387)
+      3,868K: prng_seeder (pid 126)
+      3,760K: android.hardware.thermal@2.0-service.mock (pid 358)
+      3,660K: ueventd (pid 75)
+      3,412K: android.hardware.gatekeeper@1.0-service.software (pid 345)
+      3,408K: android.hidl.allocator@1.0-service (pid 340)
+      3,404K: servicemanager (pid 135)
+      3,400K: bt_vhci_forwarder (pid 458)
+      3,276K: logcat (pid 457)
+      3,124K: hwservicemanager (pid 136)
+      3,108K: ip6tables-restore (pid 351)
+      3,040K: mdnsd (pid 430)
+      3,008K: iptables-restore (pid 350)
+      2,972K: dhcpclient (pid 321)
+      2,932K: traced_probes (pid 450)
+      2,844K: sh (pid 142)
+      2,808K: traced (pid 452)
+      2,760K: tombstoned (pid 196)
+      2,656K: init (pid 74)
+      2,584K: android.hardware.atrace@1.0-service (pid 161)
+      2,540K: qemu-props (pid 147)
+
+Total RSS by OOM adjustment:
+    704,272K: Native
+        121,560K: com.android.commands.monkey (pid 11356)
+        106,388K: zygote64 (pid 336)
+         59,260K: webview_zygote (pid 988)
+         21,456K: surfaceflinger (pid 401)
+         15,824K: audioserver (pid 398)
+         12,812K: mediaserver (pid 469)
+         12,252K: media.extractor (pid 464)
+         10,700K: cameraserver (pid 459)
+          9,716K: keystore2 (pid 160)
+          8,872K: android.hardware.graphics.composer3-service.ranchu (pid 389)
+          8,676K: netd (pid 335)
+          8,104K: media.swcodec (pid 478)
+          7,976K: adbd (pid 414)
+          7,628K: logd (pid 132)
+          7,572K: android.hardware.graphics.allocator@3.0-service.ranchu (pid 346)
+          6,836K: android.hardware.media.c2@1.0-service-goldfish (pid 348)
+          6,740K: android.hardware.camera.provider.ranchu (pid 343)
+          6,588K: media.metrics (pid 466)
+          6,428K: android.hardware.security.keymint-service (pid 163)
+          6,412K: libgoldfish-rild (pid 475)
+          6,376K: android.hardware.drm-service.widevine (pid 397)
+          6,276K: android.hardware.neuralnetworks-service-sample-all (pid 349)
+          6,156K: android.hardware.neuralnetworks-shim-service-sample (pid 356)
+          5,988K: android.hardware.neuralnetworks-service-sample-limited (pid 355)
+          5,980K: android.hardware.audio.service (pid 341)
+          5,716K: gpuservice (pid 400)
+          5,624K: vold (pid 150)
+          5,328K: statsd (pid 334)
+          5,324K: drmserver (pid 439)
+          5,224K: installd (pid 463)
+          5,176K: wpa_supplicant (pid 830)
+          5,156K: wificond (pid 472)
+          5,140K: android.hardware.health-service.example (pid 347)
+          5,104K: android.hardware.wifi-service (pid 367)
+          5,020K: android.hardware.sensors-service.multihal (pid 357)
+          4,972K: credstore (pid 399)
+          4,968K: storaged (pid 471)
+          4,868K: android.hardware.bluetooth-service.default (pid 382)
+          4,836K: android.hardware.camera.provider@2.7-service-google (pid 344)
+          4,680K: android.system.suspend-service (pid 159)
+          4,632K: android.hardware.power-service.example (pid 392)
+          4,628K: android.hardware.vibrator-service.example (pid 395)
+          4,600K: gatekeeperd (pid 489)
+          4,536K: android.hardware.gnss-service.ranchu (pid 978)
+          4,464K: android.hardware.usb-service.example (pid 359)
+          4,444K: dumpsys (pid 11433)
+          4,408K: android.hardware.biometrics.fingerprint-service.ranchu (pid 806)
+          4,404K: android.hardware.power.stats-service.example (pid 393)
+          4,328K: init (pid 1)
+          4,276K: lmkd (pid 134)
+          4,240K: android.hardware.biometrics.face-service.example (pid 388)
+          4,240K: incidentd (pid 462)
+          4,236K: android.hardware.cas-service.example (pid 386)
+          4,164K: android.hardware.rebootescrow-service.default (pid 394)
+          4,120K: android.hardware.lights-service.example (pid 391)
+          4,108K: android.hardware.identity-service.example (pid 390)
+          4,072K: abb (pid 2580)
+          4,060K: android.hardware.authsecret-service.example (pid 342)
+          4,036K: android.hardware.contexthub-service.example (pid 387)
+          3,868K: prng_seeder (pid 126)
+          3,760K: android.hardware.thermal@2.0-service.mock (pid 358)
+          3,660K: ueventd (pid 75)
+          3,412K: android.hardware.gatekeeper@1.0-service.software (pid 345)
+          3,408K: android.hidl.allocator@1.0-service (pid 340)
+          3,404K: servicemanager (pid 135)
+          3,400K: bt_vhci_forwarder (pid 458)
+          3,276K: logcat (pid 457)
+          3,124K: hwservicemanager (pid 136)
+          3,108K: ip6tables-restore (pid 351)
+          3,040K: mdnsd (pid 430)
+          3,008K: iptables-restore (pid 350)
+          2,972K: dhcpclient (pid 321)
+          2,932K: traced_probes (pid 450)
+          2,844K: sh (pid 142)
+          2,808K: traced (pid 452)
+          2,760K: tombstoned (pid 196)
+          2,656K: init (pid 74)
+          2,584K: android.hardware.atrace@1.0-service (pid 161)
+          2,540K: qemu-props (pid 147)
+    305,128K: System
+        305,128K: system (pid 523)
+    566,992K: Persistent
+        202,764K: com.android.systemui (pid 843)
+        116,796K: com.android.phone (pid 1051)
+         97,604K: com.android.networkstack.process (pid 1005)
+         76,448K: com.android.emulator.multidisplay (pid 1703)
+         73,380K: com.android.se (pid 1028)
+    191,212K: Persistent Service
+         98,408K: com.google.android.providers.media.module (pid 1619)
+         92,804K: com.google.android.bluetooth (pid 1027)
+    160,276K: Foreground
+        160,276K: com.raiyan.caltrack.afra (pid 11009 / activities)
+  1,076,368K: Visible
+        282,832K: com.google.android.inputmethod.latin (pid 1528)
+        228,232K: com.google.android.gms.persistent (pid 5369)
+        180,124K: com.google.android.googlequicksearchbox:interactor (pid 1677)
+        167,420K: com.google.android.apps.nexuslauncher (pid 1097 / activities)
+        143,424K: com.google.android.as (pid 1620)
+         74,336K: com.google.android.ext.services (pid 1533)
+    135,708K: Perceptible
+        135,708K: com.google.android.apps.messaging:rcs (pid 4959)
+    241,784K: Previous
+        164,480K: com.raiyan.caltrack.raiyan (pid 10447 / activities)
+         77,304K: com.google.process.gservices (pid 1730)
+    209,308K: B Services
+        209,308K: com.google.android.gms (pid 5440)
+  1,844,620K: Cached
+        333,200K: com.google.android.googlequicksearchbox:search (pid 1778)
+        174,844K: com.google.android.apps.messaging (pid 4346)
+        152,928K: com.google.android.gms.unstable (pid 3381)
+        146,800K: com.google.android.youtube (pid 1783)
+        146,780K: com.google.android.googlequicksearchbox (pid 4797)
+        122,956K: com.google.android.gms.ui (pid 5616)
+        110,544K: com.google.android.gm (pid 3961)
+        107,388K: com.google.android.dialer (pid 2848)
+        104,244K: com.google.android.apps.wellbeing (pid 1535)
+        104,076K: com.android.chrome (pid 10174)
+         97,908K: com.google.android.tts (pid 2470)
+         84,868K: android.process.acore (pid 1654)
+         80,932K: com.google.android.projection.gearhead:shared (pid 3901)
+         77,152K: com.google.process.gapps (pid 10471)
+
+Total RSS by category:
+  1,263,808K: .so mmap
+  1,048,320K: .jar mmap
+    938,324K: .apk mmap
+    662,780K: .art mmap
+    415,348K: .oat mmap
+    378,532K: Native
+    222,712K: Dalvik
+    170,744K: Other mmap
+    122,088K: Dalvik Other
+     86,500K: .dex mmap
+     45,088K: Unknown
+     27,984K: Other dev
+     24,812K: Stack
+     20,200K: Ashmem
+      8,428K: .ttf mmap
+          0K: Cursor
+          0K: Gfx dev
+          0K: EGL mtrack
+          0K: GL mtrack
+          0K: Other mtrack
+
+Total PSS by process:
+    187,563K: system (pid 523)
+    164,047K: com.google.android.inputmethod.latin (pid 1528)
+    148,632K: com.google.android.googlequicksearchbox:search (pid 1778)
+     97,159K: com.android.systemui (pid 843)
+     78,753K: com.google.android.gms.persistent (pid 5369)
+     67,970K: com.raiyan.caltrack.raiyan (pid 10447 / activities)
+     65,763K: com.google.android.gms (pid 5440)
+     62,258K: com.raiyan.caltrack.afra (pid 11009 / activities)
+     59,729K: com.google.android.apps.messaging (pid 4346)
+     58,932K: com.google.android.as (pid 1620)
+     57,986K: com.google.android.apps.nexuslauncher (pid 1097 / activities)
+     57,007K: com.android.commands.monkey (pid 11356)
+     56,264K: com.google.android.youtube (pid 1783)
+     54,900K: com.google.android.gms.unstable (pid 3381)
+     51,533K: com.google.android.googlequicksearchbox:interactor (pid 1677)
+     51,003K: com.google.android.tts (pid 2470)
+     37,154K: com.google.android.apps.messaging:rcs (pid 4959)
+     34,319K: com.google.android.googlequicksearchbox (pid 4797)
+     33,802K: com.google.android.gm (pid 3961)
+     32,151K: com.google.android.apps.wellbeing (pid 1535)
+     31,529K: com.google.android.dialer (pid 2848)
+     25,597K: com.android.chrome (pid 10174)
+     25,433K: com.android.phone (pid 1051)
+     20,941K: surfaceflinger (pid 401)
+     18,906K: com.google.android.gms.ui (pid 5616)
+     18,671K: com.google.android.bluetooth (pid 1027)
+     17,315K: com.google.android.providers.media.module (pid 1619)
+     15,564K: com.android.networkstack.process (pid 1005)
+     14,960K: android.hardware.graphics.composer3-service.ranchu (pid 389)
+     11,404K: android.process.acore (pid 1654)
+     10,090K: com.google.android.projection.gearhead:shared (pid 3901)
+     10,018K: audioserver (pid 398)
+      9,586K: com.google.process.gservices (pid 1730)
+      9,472K: com.android.emulator.multidisplay (pid 1703)
+      8,873K: com.google.process.gapps (pid 10471)
+      8,365K: zygote64 (pid 336)
+      8,182K: com.google.android.ext.services (pid 1533)
+      8,030K: media.swcodec (pid 478)
+      7,473K: com.android.se (pid 1028)
+      6,720K: webview_zygote (pid 988)
+      5,871K: cameraserver (pid 459)
+      5,749K: mediaserver (pid 469)
+      5,686K: android.hardware.graphics.allocator@3.0-service.ranchu (pid 346)
+      5,597K: media.extractor (pid 464)
+      5,206K: logd (pid 132)
+      4,757K: keystore2 (pid 160)
+      4,656K: netd (pid 335)
+      4,595K: adbd (pid 414)
+      4,121K: init (pid 1)
+      3,658K: android.hardware.security.keymint-service (pid 163)
+      3,514K: libgoldfish-rild (pid 475)
+      3,347K: android.hardware.audio.service (pid 341)
+      3,279K: android.hardware.drm-service.widevine (pid 397)
+      2,848K: android.hardware.media.c2@1.0-service-goldfish (pid 348)
+      2,811K: media.metrics (pid 466)
+      2,563K: statsd (pid 334)
+      2,537K: vold (pid 150)
+      2,322K: android.hardware.camera.provider@2.7-service-google (pid 344)
+      2,146K: ueventd (pid 75)
+      1,996K: installd (pid 463)
+      1,903K: android.hardware.camera.provider.ranchu (pid 343)
+      1,889K: prng_seeder (pid 126)
+      1,738K: gpuservice (pid 400)
+      1,712K: wpa_supplicant (pid 830)
+      1,710K: wificond (pid 472)
+      1,622K: init (pid 74)
+      1,523K: drmserver (pid 439)
+      1,516K: android.hardware.neuralnetworks-service-sample-all (pid 349)
+      1,478K: android.hardware.wifi-service (pid 367)
+      1,465K: android.hardware.neuralnetworks-shim-service-sample (pid 356)
+      1,427K: servicemanager (pid 135)
+      1,396K: credstore (pid 399)
+      1,396K: android.system.suspend-service (pid 159)
+      1,370K: android.hardware.sensors-service.multihal (pid 357)
+      1,336K: android.hardware.neuralnetworks-service-sample-limited (pid 355)
+      1,317K: hwservicemanager (pid 136)
+      1,268K: storaged (pid 471)
+      1,197K: android.hardware.health-service.example (pid 347)
+      1,163K: sh (pid 142)
+      1,148K: android.hardware.bluetooth-service.default (pid 382)
+      1,110K: ip6tables-restore (pid 351)
+      1,099K: lmkd (pid 134)
+      1,087K: android.hardware.gnss-service.ranchu (pid 978)
+      1,081K: gatekeeperd (pid 489)
+      1,066K: incidentd (pid 462)
+      1,061K: iptables-restore (pid 350)
+      1,018K: android.hardware.thermal@2.0-service.mock (pid 358)
+        994K: android.hardware.usb-service.example (pid 359)
+        987K: android.hardware.biometrics.fingerprint-service.ranchu (pid 806)
+        967K: android.hardware.vibrator-service.example (pid 395)
+        949K: mdnsd (pid 430)
+        948K: android.hardware.biometrics.face-service.example (pid 388)
+        935K: android.hardware.power-service.example (pid 392)
+        929K: traced_probes (pid 450)
+        925K: android.hardware.identity-service.example (pid 390)
+        920K: android.hardware.power.stats-service.example (pid 393)
+        916K: traced (pid 452)
+        916K: android.hardware.atrace@1.0-service (pid 161)
+        911K: logcat (pid 457)
+        905K: android.hardware.gatekeeper@1.0-service.software (pid 345)
+        891K: abb (pid 2580)
+        869K: dumpsys (pid 11433)
+        869K: android.hardware.cas-service.example (pid 386)
+        824K: android.hardware.lights-service.example (pid 391)
+        820K: android.hardware.authsecret-service.example (pid 342)
+        819K: android.hardware.contexthub-service.example (pid 387)
+        808K: android.hardware.rebootescrow-service.default (pid 394)
+        788K: tombstoned (pid 196)
+        778K: android.hidl.allocator@1.0-service (pid 340)
+        766K: qemu-props (pid 147)
+        763K: bt_vhci_forwarder (pid 458)
+        624K: dhcpclient (pid 321)
+
+Total PSS by OOM adjustment:
+    262,217K: Native
+         57,007K: com.android.commands.monkey (pid 11356)
+         20,941K: surfaceflinger (pid 401)
+         14,960K: android.hardware.graphics.composer3-service.ranchu (pid 389)
+         10,018K: audioserver (pid 398)
+          8,365K: zygote64 (pid 336)
+          8,030K: media.swcodec (pid 478)
+          6,720K: webview_zygote (pid 988)
+          5,871K: cameraserver (pid 459)
+          5,749K: mediaserver (pid 469)
+          5,686K: android.hardware.graphics.allocator@3.0-service.ranchu (pid 346)
+          5,597K: media.extractor (pid 464)
+          5,206K: logd (pid 132)
+          4,757K: keystore2 (pid 160)
+          4,656K: netd (pid 335)
+          4,595K: adbd (pid 414)
+          4,121K: init (pid 1)
+          3,658K: android.hardware.security.keymint-service (pid 163)
+          3,514K: libgoldfish-rild (pid 475)
+          3,347K: android.hardware.audio.service (pid 341)
+          3,279K: android.hardware.drm-service.widevine (pid 397)
+          2,848K: android.hardware.media.c2@1.0-service-goldfish (pid 348)
+          2,811K: media.metrics (pid 466)
+          2,563K: statsd (pid 334)
+          2,537K: vold (pid 150)
+          2,322K: android.hardware.camera.provider@2.7-service-google (pid 344)
+          2,146K: ueventd (pid 75)
+          1,996K: installd (pid 463)
+          1,903K: android.hardware.camera.provider.ranchu (pid 343)
+          1,889K: prng_seeder (pid 126)
+          1,738K: gpuservice (pid 400)
+          1,712K: wpa_supplicant (pid 830)
+          1,710K: wificond (pid 472)
+          1,622K: init (pid 74)
+          1,523K: drmserver (pid 439)
+          1,516K: android.hardware.neuralnetworks-service-sample-all (pid 349)
+          1,478K: android.hardware.wifi-service (pid 367)
+          1,465K: android.hardware.neuralnetworks-shim-service-sample (pid 356)
+          1,427K: servicemanager (pid 135)
+          1,396K: credstore (pid 399)
+          1,396K: android.system.suspend-service (pid 159)
+          1,370K: android.hardware.sensors-service.multihal (pid 357)
+          1,336K: android.hardware.neuralnetworks-service-sample-limited (pid 355)
+          1,317K: hwservicemanager (pid 136)
+          1,268K: storaged (pid 471)
+          1,197K: android.hardware.health-service.example (pid 347)
+          1,163K: sh (pid 142)
+          1,148K: android.hardware.bluetooth-service.default (pid 382)
+          1,110K: ip6tables-restore (pid 351)
+          1,099K: lmkd (pid 134)
+          1,087K: android.hardware.gnss-service.ranchu (pid 978)
+          1,081K: gatekeeperd (pid 489)
+          1,066K: incidentd (pid 462)
+          1,061K: iptables-restore (pid 350)
+          1,018K: android.hardware.thermal@2.0-service.mock (pid 358)
+            994K: android.hardware.usb-service.example (pid 359)
+            987K: android.hardware.biometrics.fingerprint-service.ranchu (pid 806)
+            967K: android.hardware.vibrator-service.example (pid 395)
+            949K: mdnsd (pid 430)
+            948K: android.hardware.biometrics.face-service.example (pid 388)
+            935K: android.hardware.power-service.example (pid 392)
+            929K: traced_probes (pid 450)
+            925K: android.hardware.identity-service.example (pid 390)
+            920K: android.hardware.power.stats-service.example (pid 393)
+            916K: traced (pid 452)
+            916K: android.hardware.atrace@1.0-service (pid 161)
+            911K: logcat (pid 457)
+            905K: android.hardware.gatekeeper@1.0-service.software (pid 345)
+            891K: abb (pid 2580)
+            869K: dumpsys (pid 11433)
+            869K: android.hardware.cas-service.example (pid 386)
+            824K: android.hardware.lights-service.example (pid 391)
+            820K: android.hardware.authsecret-service.example (pid 342)
+            819K: android.hardware.contexthub-service.example (pid 387)
+            808K: android.hardware.rebootescrow-service.default (pid 394)
+            788K: tombstoned (pid 196)
+            778K: android.hidl.allocator@1.0-service (pid 340)
+            766K: qemu-props (pid 147)
+            763K: bt_vhci_forwarder (pid 458)
+            624K: dhcpclient (pid 321)
+    187,563K: System
+        187,563K: system (pid 523)
+    155,101K: Persistent
+         97,159K: com.android.systemui (pid 843)
+         25,433K: com.android.phone (pid 1051)
+         15,564K: com.android.networkstack.process (pid 1005)
+          9,472K: com.android.emulator.multidisplay (pid 1703)
+          7,473K: com.android.se (pid 1028)
+     35,986K: Persistent Service
+         18,671K: com.google.android.bluetooth (pid 1027)
+         17,315K: com.google.android.providers.media.module (pid 1619)
+     62,258K: Foreground
+         62,258K: com.raiyan.caltrack.afra (pid 11009 / activities)
+    419,433K: Visible
+        164,047K: com.google.android.inputmethod.latin (pid 1528)
+         78,753K: com.google.android.gms.persistent (pid 5369)
+         58,932K: com.google.android.as (pid 1620)
+         57,986K: com.google.android.apps.nexuslauncher (pid 1097 / activities)
+         51,533K: com.google.android.googlequicksearchbox:interactor (pid 1677)
+          8,182K: com.google.android.ext.services (pid 1533)
+     37,154K: Perceptible
+         37,154K: com.google.android.apps.messaging:rcs (pid 4959)
+     77,556K: Previous
+         67,970K: com.raiyan.caltrack.raiyan (pid 10447 / activities)
+          9,586K: com.google.process.gservices (pid 1730)
+     65,763K: B Services
+         65,763K: com.google.android.gms (pid 5440)
+    577,199K: Cached
+        148,632K: com.google.android.googlequicksearchbox:search (pid 1778)
+         59,729K: com.google.android.apps.messaging (pid 4346)
+         56,264K: com.google.android.youtube (pid 1783)
+         54,900K: com.google.android.gms.unstable (pid 3381)
+         51,003K: com.google.android.tts (pid 2470)
+         34,319K: com.google.android.googlequicksearchbox (pid 4797)
+         33,802K: com.google.android.gm (pid 3961)
+         32,151K: com.google.android.apps.wellbeing (pid 1535)
+         31,529K: com.google.android.dialer (pid 2848)
+         25,597K: com.android.chrome (pid 10174)
+         18,906K: com.google.android.gms.ui (pid 5616)
+         11,404K: android.process.acore (pid 1654)
+         10,090K: com.google.android.projection.gearhead:shared (pid 3901)
+          8,873K: com.google.process.gapps (pid 10471)
+
+Total PSS by category:
+    439,199K: .apk mmap
+    340,712K: Native
+    192,504K: Dalvik
+     98,537K: Dalvik Other
+     98,088K: .so mmap
+     75,140K: .jar mmap
+     65,000K: .art mmap
+     62,030K: Other mmap
+     41,063K: .dex mmap
+     31,992K: Unknown
+     24,672K: Stack
+     15,219K: .oat mmap
+      2,706K: .ttf mmap
+      1,164K: Other dev
+      1,062K: Ashmem
+          0K: Cursor
+          0K: Gfx dev
+          0K: EGL mtrack
+          0K: GL mtrack
+          0K: Other mtrack
+
+Total RAM: 2,534,552K (status normal)
+ Free RAM: 1,195,739K (  577,199K cached pss +   436,356K cached kernel +   182,184K free)
+DMA-BUF:         0K (        0K mapped +         0K unmapped)
+DMA-BUF Heaps:         0K
+      GPU:         0K
+ Used RAM: 1,558,211K (1,303,031K used pss +   255,180K kernel)
+ Lost RAM:    48,576K
+     ZRAM:   123,168K physical used for   398,592K in swap (1,900,908K total swap)
+   Tuning: 192 (large 576), oom   322,560K, restore limit   107,520K (high-end-gfx)
+** Monkey aborted due to error.
+Events injected: 696
+// meminfo status was 0
+## Network stats: elapsed time=46197ms (0ms mobile, 0ms wifi, 46197ms not connected)
+** System appears to have crashed at event 696 of 3000 using seed 42

@@ -1,0 +1,163 @@
+E/ActivityManager(  523): ANR in com.raiyan.caltrack.raiyan
+E/ActivityManager(  523): PID: 3258
+E/ActivityManager(  523): Reason: No response to onStartJob
+E/ActivityManager(  523): ErrorId: ba650d61-62b1-4b94-b137-c4e62b2faa22
+E/ActivityManager(  523): Frozen: false
+E/ActivityManager(  523): Load: 20.58 / 5.11 / 1.71
+E/ActivityManager(  523): ----- Output from /proc/pressure/memory -----
+E/ActivityManager(  523): some avg10=23.51 avg60=10.49 avg300=2.67 total=8474423
+E/ActivityManager(  523): full avg10=1.80 avg60=1.07 avg300=0.28 total=1120925
+E/ActivityManager(  523): ----- End output from /proc/pressure/memory -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/cpu -----
+E/ActivityManager(  523): some avg10=89.05 avg60=45.32 avg300=12.33 total=39957626
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+E/ActivityManager(  523): ----- End output from /proc/pressure/cpu -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/io -----
+E/ActivityManager(  523): some avg10=15.81 avg60=8.04 avg300=2.27 total=7716164
+E/ActivityManager(  523): full avg10=0.03 avg60=0.27 avg300=0.11 total=539525
+E/ActivityManager(  523): ----- End output from /proc/pressure/io -----
+E/ActivityManager(  523): 
+E/ActivityManager(  523): CPU usage from 18098ms to -61ms ago (2026-12-24 12:40:59.257 to 2026-12-24 12:41:17.415):
+E/ActivityManager(  523):   30% 523/system_server: 21% user + 9% kernel / faults: 54360 minor 945 major
+E/ActivityManager(  523):   15% 1400/com.google.android.gms.persistent: 11% user + 4% kernel / faults: 47124 minor 454 major
+E/ActivityManager(  523):   11% 1453/com.google.android.gms: 7.7% user + 3.6% kernel / faults: 34982 minor 345 major
+E/ActivityManager(  523):   7.3% 1528/com.google.android.inputmethod.latin: 5.8% user + 1.4% kernel / faults: 18137 minor 421 major
+E/ActivityManager(  523):   4% 54/kworker/1:2-mld: 0% user + 4% kernel
+E/ActivityManager(  523):   3.7% 389/android.hardware.graphics.composer3-service.ranchu: 0.1% user + 3.6% kernel / faults: 3 minor 4 major
+E/ActivityManager(  523):   3.6% 457/logcat: 0.2% user + 3.4% kernel / faults: 3 minor 1 major
+E/ActivityManager(  523):   3.6% 1764/com.google.android.apps.youtube.music: 3% user + 0.5% kernel / faults: 12543 minor 19 major
+E/ActivityManager(  523):   3.5% 1535/com.google.android.apps.wellbeing: 2.2% user + 1.3% kernel / faults: 13815 minor 627 major
+E/ActivityManager(  523):   3.4% 1620/com.google.android.as: 2% user + 1.3% kernel / faults: 6151 minor 87 major
+E/ActivityManager(  523): 100% TOTAL: 60% user + 36% kernel + 0% iowait + 2.1% softirq
+E/ActivityManager(  523): CPU usage from 161ms to 467ms later (2026-12-24 12:41:17.515 to 2026-12-24 12:41:17.822):
+E/ActivityManager(  523):   56% 523/system_server: 31% user + 24% kernel / faults: 1714 minor 19 major
+E/ActivityManager(  523):     21% 4483/AnrAuxiliaryTas: 3.5% user + 17% kernel
+E/ActivityManager(  523):     7% 534/HeapTaskDaemon: 7% user + 0% kernel
+E/ActivityManager(  523):     3.5% 555/ActivityManager: 3.5% user + 0% kernel
+E/ActivityManager(  523):     3.5% 603/binder:523_4: 3.5% user + 0% kernel
+E/ActivityManager(  523):     3.5% 924/binder:523_8: 3.5% user + 0% kernel
+E/ActivityManager(  523):     3.5% 2642/binder:523_1E: 3.5% user + 0% kernel
+E/ActivityManager(  523):   33% 3258/com.raiyan.caltrack.raiyan: 29% user + 4.2% kernel / faults: 1629 minor
+E/ActivityManager(  523):     29% 3258/caltrack.raiyan: 25% user + 4.2% kernel
+E/ActivityManager(  523):     4.2% 3273/HeapTaskDaemon: 4.2% user + 0% kernel
+E/ActivityManager(  523):   23% 1400/com.google.android.gms.persistent: 11% user + 11% kernel / faults: 924 minor 1 major
+E/ActivityManager(  523):     7.9% 4018/lowpool[11]: 3.9% user + 3.9% kernel
+E/ActivityManager(  523):     3.9% 2267/lowpool[2]: 0% user + 3.9% kernel
+E/ActivityManager(  523):     3.9% 2846/binder:1400_E: 3.9% user + 0% kernel
+E/ActivityManager(  523):     3.9% 3184/lowpool[6]: 0% user + 3.9% kernel
+E/ActivityManager(  523):     3.9% 3444/highpool[6]: 0% user + 3.9% kernel
+E/ActivityManager(  523):   22% 1528/com.google.android.inputmethod.latin: 14% user + 7.3% kernel / faults: 518 minor
+E/ActivityManager(  523):     7.3% 2153/ChromiumNet: 3.6% user + 3.6% kernel
+E/ActivityManager(  523):   17% 4350/com.google.android.gms.ui: 12% user + 4.3% kernel / faults: 495 minor 2 major
+E/ActivityManager(  523):     4.3% 4485/-Executor] idle: 4.3% user + 0% kernel
+E/ActivityManager(  523):    +0% 4486/lowpool[0]: 0% user + 0% kernel
+E/ActivityManager(  523):   7.9% 1453/com.google.android.gms: 3.9% user + 3.9% kernel / faults: 109 minor 1 major
+E/ActivityManager(  523):     3.9% 3569/lowpool[14]: 0% user + 3.9% kernel
+E/ActivityManager(  523):   8.4% 3381/com.google.android.gms.unstable: 4.2% user + 4.2% kernel / faults: 2058 minor
+E/ActivityManager(  523):     4.2% 3381/id.gms.unstable: 4.2% user + 0% kernel
+E/ActivityManager(  523):     4.2% 3429/binder:3381_3: 0% user + 4.2% kernel
+E/ActivityManager(  523):   3.2% 23/ksoftirqd/1: 0% user + 3.2% kernel
+E/ActivityManager(  523):   3.3% 36/kworker/1:1-virtio_vsock: 0% user + 3.3% kernel
+E/ActivityManager(  523):   3.3% 132/logd: 0% user + 3.3% kernel / faults: 25 minor 4 major
+E/ActivityManager(  523): ANR in com.raiyan.caltrack.raiyan (com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity)
+E/ActivityManager(  523): PID: 10447
+E/ActivityManager(  523): Reason: Input dispatching timed out (2bddff4 com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity (server) is not responding. Waited 5000ms for MotionEvent(deviceId=-1, eventTime=935671000000, source=TRACKBALL, displayId=0, action=MOVE, actionButton=0x00000000, flags=0x00000000, metaState=0x00000000, buttonState=0x00000000, classification=NONE, edgeFlags=0x00000000, xPrecision=1.0, yPrecision=1.0, xCursorPosition=nan, yCursorPosition=nan, pointers=[0: (-4.0, 2.0)]), policyFlags=0x6b000000)
+E/ActivityManager(  523): Parent: com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity
+E/ActivityManager(  523): ErrorId: 00b73164-75ee-4fda-b18b-b27a370454b8
+E/ActivityManager(  523): Frozen: false
+E/ActivityManager(  523): Load: 1.48 / 1.26 / 1.45
+E/ActivityManager(  523): ----- Output from /proc/pressure/memory -----
+E/ActivityManager(  523): some avg10=0.00 avg60=0.00 avg300=0.17 total=11690245
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=1788557
+E/ActivityManager(  523): ----- End output from /proc/pressure/memory -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/cpu -----
+E/ActivityManager(  523): some avg10=9.13 avg60=6.84 avg300=6.86 total=134741932
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+E/ActivityManager(  523): ----- End output from /proc/pressure/cpu -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/io -----
+E/ActivityManager(  523): some avg10=0.00 avg60=0.12 avg300=0.25 total=12932509
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=1591398
+E/ActivityManager(  523): ----- End output from /proc/pressure/io -----
+E/ActivityManager(  523): 
+E/ActivityManager(  523): CPU usage from 4947ms to -591ms ago (2026-12-24 12:55:46.593 to 2026-12-24 12:55:52.132):
+E/ActivityManager(  523):   109% 10447/com.raiyan.caltrack.raiyan: 106% user + 3% kernel / faults: 35279 minor 188 major
+E/ActivityManager(  523):   6.5% 523/system_server: 4.3% user + 2.1% kernel / faults: 3245 minor 30 major
+E/ActivityManager(  523):   0% 4346/com.google.android.apps.messaging: 0% user + 0% kernel / faults: 9323 minor 2992 major
+E/ActivityManager(  523):   2.8% 1528/com.google.android.inputmethod.latin: 1.6% user + 1.2% kernel / faults: 2641 minor 39 major
+E/ActivityManager(  523):   1.6% 843/com.android.systemui: 1% user + 0.5% kernel / faults: 967 minor 23 major
+E/ActivityManager(  523):   1.2% 389/android.hardware.graphics.composer3-service.ranchu: 0.1% user + 1% kernel
+E/ActivityManager(  523):   0% 3381/com.google.android.gms.unstable: 0% user + 0% kernel / faults: 779 minor 1311 major
+E/ActivityManager(  523):   0.9% 1097/com.google.android.apps.nexuslauncher: 0.3% user + 0.5% kernel / faults: 1172 minor
+E/ActivityManager(  523):   0% 1703/com.android.emulator.multidisplay: 0% user + 0% kernel / faults: 413 minor
+E/ActivityManager(  523):   0.9% 5440/com.google.android.gms: 0.7% user + 0.1% kernel / faults: 1253 minor 1233 major
+E/ActivityManager(  523): 67% TOTAL: 61% user + 6% kernel + 0% iowait + 0% softirq
+E/ActivityManager(  523): CPU usage from 3ms to 258ms later (2026-12-24 12:55:51.543 to 2026-12-24 12:55:51.799):
+E/ActivityManager(  523):   96% 10447/com.raiyan.caltrack.raiyan: 92% user + 4.6% kernel / faults: 2077 minor 4 major
+E/ActivityManager(  523):     87% 10447/caltrack.raiyan: 78% user + 9.2% kernel
+E/ActivityManager(  523):     4.6% 10453/HeapTaskDaemon: 4.6% user + 0% kernel
+E/ActivityManager(  523):   66% 523/system_server: 45% user + 20% kernel / faults: 1940 minor 15 major
+E/ActivityManager(  523):     53% 531/Signal Catcher: 41% user + 12% kernel
+E/ActivityManager(  523):     12% 11335/AnrAuxiliaryTas: 0% user + 12% kernel
+E/ActivityManager(  523):   16% 1528/com.google.android.inputmethod.latin: 8.4% user + 8.4% kernel / faults: 479 minor
+E/ActivityManager(  523):     8.4% 1539/Signal Catcher: 4.2% user + 4.2% kernel
+E/ActivityManager(  523):     4.2% 1528/putmethod.latin: 4.2% user + 0% kernel
+E/ActivityManager(  523):     4.2% 1628/RenderThread: 0% user + 4.2% kernel
+E/ActivityManager(  523):     4.2% 2625/DecoderWrapper-: 4.2% user + 0% kernel
+E/ActivityManager(  523):   8.1% 389/android.hardware.graphics.composer3-service.ranchu: 4% user + 4% kernel
+E/ActivityManager(  523):     8.1% 435/binder:389_3: 0% user + 8.1% kernel
+E/ActivityManager(  523):   4% 392/android.hardware.power-service.example: 0% user + 4% kernel
+E/ActivityManager(  523): 98% TOTAL: 72% user + 25% kernel
+E/ActivityManager(  523): App ANR on incremental package com.raiyan.caltrack.raiyan which is 100% loaded.
+E/ActivityManager(  523): ANR in com.raiyan.caltrack.afra (com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity)
+E/ActivityManager(  523): PID: 11009
+E/ActivityManager(  523): Reason: Input dispatching timed out (a4e1808 com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity (server) is not responding. Waited 5000ms for KeyEvent(deviceId=-1, eventTime=981979000000, source=KEYBOARD, displayId=-1, action=DOWN, flags=0x00000008, keyCode=DPAD_RIGHT(22), scanCode=0, metaState=0x00000000, repeatCount=0), policyFlags=0x6b000000)
+E/ActivityManager(  523): Parent: com.raiyan.caltrack.afra/com.raiyan.caltrack.MainActivity
+E/ActivityManager(  523): ErrorId: deceff2f-2aa4-471d-85e1-1483926798fb
+E/ActivityManager(  523): Frozen: false
+E/ActivityManager(  523): Load: 1.71 / 1.36 / 1.48
+E/ActivityManager(  523): ----- Output from /proc/pressure/memory -----
+E/ActivityManager(  523): some avg10=0.00 avg60=0.01 avg300=0.14 total=11733544
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=1803200
+E/ActivityManager(  523): ----- End output from /proc/pressure/memory -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/cpu -----
+E/ActivityManager(  523): some avg10=4.97 avg60=6.93 avg300=6.97 total=138561065
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+E/ActivityManager(  523): ----- End output from /proc/pressure/cpu -----
+E/ActivityManager(  523): ----- Output from /proc/pressure/io -----
+E/ActivityManager(  523): some avg10=0.00 avg60=0.05 avg300=0.21 total=12973173
+E/ActivityManager(  523): full avg10=0.00 avg60=0.00 avg300=0.00 total=1602011
+E/ActivityManager(  523): ----- End output from /proc/pressure/io -----
+E/ActivityManager(  523): 
+E/ActivityManager(  523): CPU usage from 40301ms to -3ms ago (2026-12-24 12:55:57.526 to 2026-12-24 12:56:37.830):
+E/ActivityManager(  523):   73% 11009/com.raiyan.caltrack.afra: 67% user + 6.2% kernel / faults: 203993 minor 8247 major
+E/ActivityManager(  523):   7.9% 10447/com.raiyan.caltrack.raiyan: 7.8% user + 0.1% kernel / faults: 15701 minor 1 major
+E/ActivityManager(  523):   3.8% 523/system_server: 2% user + 1.7% kernel / faults: 2147 minor 9 major
+E/ActivityManager(  523):   3.1% 1528/com.google.android.inputmethod.latin: 1.8% user + 1.3% kernel / faults: 10754 minor 6 major
+E/ActivityManager(  523):   2.8% 389/android.hardware.graphics.composer3-service.ranchu: 0.1% user + 2.7% kernel / faults: 3 minor
+E/ActivityManager(  523):   0.7% 357/android.hardware.sensors-service.multihal: 0.4% user + 0.2% kernel
+E/ActivityManager(  523):   0.6% 401/surfaceflinger: 0.3% user + 0.2% kernel / faults: 54 minor 1 major
+E/ActivityManager(  523):   0.4% 7933/kworker/1:0-virtio_vsock: 0% user + 0.4% kernel
+E/ActivityManager(  523):   0.3% 346/android.hardware.graphics.allocator@3.0-service.ranchu: 0% user + 0.3% kernel
+E/ActivityManager(  523):   0.2% 398/audioserver: 0.1% user + 0% kernel / faults: 2 minor
+E/ActivityManager(  523): 58% TOTAL: 50% user + 8.7% kernel + 0% iowait + 0% softirq
+E/ActivityManager(  523): CPU usage from 12ms to 399ms later (2026-12-24 12:56:37.838 to 2026-12-24 12:56:38.226):
+E/ActivityManager(  523):   52% 523/system_server: 31% user + 21% kernel / faults: 2402 minor 34 major
+E/ActivityManager(  523):     34% 531/Signal Catcher: 23% user + 10% kernel
+E/ActivityManager(  523):     7.9% 534/HeapTaskDaemon: 5.2% user + 2.6% kernel
+E/ActivityManager(  523):     5.2% 11417/AnrAuxiliaryTas: 0% user + 5.2% kernel
+E/ActivityManager(  523):     2.6% 536/FinalizerDaemon: 2.6% user + 0% kernel
+E/ActivityManager(  523):     2.6% 539/binder:523_2: 0% user + 2.6% kernel
+E/ActivityManager(  523):   45% 1528/com.google.android.inputmethod.latin: 26% user + 18% kernel / faults: 2645 minor 2 major
+E/ActivityManager(  523):     34% 1539/Signal Catcher: 21% user + 13% kernel
+E/ActivityManager(  523):     5.3% 11262/binder:1528_D: 5.3% user + 0% kernel
+E/ActivityManager(  523):   82% 11009/com.raiyan.caltrack.afra: 77% user + 4.8% kernel / faults: 2031 minor 1 major
+E/ActivityManager(  523):     72% 11009/n.caltrack.afra: 67% user + 4.8% kernel
+E/ActivityManager(  523):     4.8% 11016/HeapTaskDaemon: 4.8% user + 0% kernel
+E/ActivityManager(  523):   2.6% 389/android.hardware.graphics.composer3-service.ranchu: 2.6% user + 0% kernel
+E/ActivityManager(  523):     2.6% 435/binder:389_3: 0% user + 2.6% kernel
+E/ActivityManager(  523):     2.6% 436/binder:389_2: 0% user + 2.6% kernel
+E/ActivityManager(  523):   2.6% 401/surfaceflinger: 0% user + 2.6% kernel
+E/ActivityManager(  523):   2.6% 457/logcat: 0% user + 2.6% kernel
+E/ActivityManager(  523):   2.6% 1097/com.google.android.apps.nexuslauncher: 2.6% user + 0% kernel / faults: 7 minor
+E/ActivityManager(  523): 100% TOTAL: 75% user + 24% kernel
+E/ActivityManager(  523): App ANR on incremental package com.raiyan.caltrack.afra which is 100% loaded.
