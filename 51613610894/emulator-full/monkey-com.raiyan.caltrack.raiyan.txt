@@ -1,0 +1,34 @@
+  bash arg: -p
+  bash arg: com.raiyan.caltrack.raiyan
+  bash arg: --throttle
+  bash arg: 50
+  bash arg: -s
+  bash arg: 42
+  bash arg: --pct-syskeys
+  bash arg: 0
+  bash arg: --ignore-security-exceptions
+  bash arg: 3000
+args: [-p, com.raiyan.caltrack.raiyan, --throttle, 50, -s, 42, --pct-syskeys, 0, --ignore-security-exceptions, 3000]
+ arg: "-p"
+ arg: "com.raiyan.caltrack.raiyan"
+ arg: "--throttle"
+ arg: "50"
+ arg: "-s"
+ arg: "42"
+ arg: "--pct-syskeys"
+ arg: "0"
+ arg: "--ignore-security-exceptions"
+ arg: "3000"
+data="com.raiyan.caltrack.raiyan"
+arg="--throttle" mCurArgData="null" mNextArg=3 argwas="--throttle" nextarg="50"
+data="50"
+data="42"
+arg="--pct-syskeys" mCurArgData="null" mNextArg=7 argwas="--pct-syskeys" nextarg="0"
+data="0"
+arg="--ignore-security-exceptions" mCurArgData="null" mNextArg=9 argwas="--ignore-security-exceptions" nextarg="3000"
+Got IOException performing flipjava.io.IOException: write failed: EINVAL (Invalid argument)
+    // Injection Failed
+Got IOException performing flipjava.io.IOException: write failed: EINVAL (Invalid argument)
+    // Injection Failed
+Events injected: 3000
+## Network stats: elapsed time=40905ms (0ms mobile, 0ms wifi, 40905ms not connected)
