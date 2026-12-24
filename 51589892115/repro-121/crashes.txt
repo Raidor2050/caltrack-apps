@@ -1,0 +1,61 @@
+E/ActivityManager(  525): ANR in com.raiyan.caltrack.raiyan (com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity)
+E/ActivityManager(  525): PID: 3642
+E/ActivityManager(  525): Reason: Input dispatching timed out (6d6b03e com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity (server) is not responding. Waited 5000ms for FocusEvent(hasFocus=true))
+E/ActivityManager(  525): Parent: com.raiyan.caltrack.raiyan/com.raiyan.caltrack.MainActivity
+E/ActivityManager(  525): ErrorId: f24c7ca7-0867-46cf-9b1a-e64d4cff8750
+E/ActivityManager(  525): Frozen: false
+E/ActivityManager(  525): Load: 19.69 / 4.96 / 1.66
+E/ActivityManager(  525): ----- Output from /proc/pressure/memory -----
+E/ActivityManager(  525): some avg10=18.15 avg60=8.09 avg300=2.01 total=6512277
+E/ActivityManager(  525): full avg10=1.87 avg60=1.04 avg300=0.27 total=1051441
+E/ActivityManager(  525): ----- End output from /proc/pressure/memory -----
+E/ActivityManager(  525): ----- Output from /proc/pressure/cpu -----
+E/ActivityManager(  525): some avg10=89.43 avg60=39.49 avg300=10.18 total=33099679
+E/ActivityManager(  525): full avg10=0.00 avg60=0.00 avg300=0.00 total=0
+E/ActivityManager(  525): ----- End output from /proc/pressure/cpu -----
+E/ActivityManager(  525): ----- Output from /proc/pressure/io -----
+E/ActivityManager(  525): some avg10=6.81 avg60=4.50 avg300=1.24 total=4240990
+E/ActivityManager(  525): full avg10=0.03 avg60=0.20 avg300=0.07 total=363986
+E/ActivityManager(  525): ----- End output from /proc/pressure/io -----
+E/ActivityManager(  525): 
+E/ActivityManager(  525): CPU usage from 17866ms to -3ms ago (2026-12-24 13:00:15.115 to 2026-12-24 13:00:32.985):
+E/ActivityManager(  525):   31% 525/system_server: 22% user + 9.2% kernel / faults: 61356 minor 2101 major
+E/ActivityManager(  525):   14% 1419/com.google.android.gms.persistent: 10% user + 3.2% kernel / faults: 52400 minor 925 major
+E/ActivityManager(  525):   11% 1458/com.google.android.gms: 9.3% user + 2.2% kernel / faults: 47658 minor 3533 major
+E/ActivityManager(  525):   10% 1518/com.google.android.inputmethod.latin: 8.2% user + 2.2% kernel / faults: 30162 minor 3145 major
+E/ActivityManager(  525):   7.7% 2800/com.google.android.gms.unstable: 5.5% user + 2.2% kernel / faults: 18765 minor 108 major
+E/ActivityManager(  525):   6.5% 2852/com.google.android.tts: 5.5% user + 0.9% kernel / faults: 33051 minor 344 major
+E/ActivityManager(  525):   4.6% 457/logcat: 0.3% user + 4.2% kernel / faults: 3 minor 2 major
+E/ActivityManager(  525):   3.9% 36/kworker/1:1-kdmflush/254:40: 0% user + 3.9% kernel
+E/ActivityManager(  525):   3.5% 1584/com.google.android.as: 2.2% user + 1.2% kernel / faults: 11374 minor 671 major
+E/ActivityManager(  525):   3.1% 1525/com.google.android.apps.wellbeing: 2.5% user + 0.6% kernel / faults: 18855 minor 644 major
+E/ActivityManager(  525): 100% TOTAL: 60% user + 36% kernel + 1.2% irq + 1.5% softirq
+E/ActivityManager(  525): CPU usage from 82ms to 978ms later (2026-12-24 13:00:33.064 to 2026-12-24 13:00:33.960):
+E/ActivityManager(  525):   35% 525/system_server: 21% user + 13% kernel / faults: 2704 minor 312 major
+E/ActivityManager(  525):     13% 531/Signal Catcher: 8.7% user + 4.3% kernel
+E/ActivityManager(  525):     7.3% 4605/AnrAuxiliaryTas: 2.9% user + 4.3% kernel
+E/ActivityManager(  525):     4.3% 2765/binder:525_1E: 1.4% user + 2.9% kernel
+E/ActivityManager(  525):     2.9% 551/android.bg: 1.4% user + 1.4% kernel
+E/ActivityManager(  525):     1.4% 525/system_server: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 552/ActivityManager: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 576/PackageManager: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 596/binder:525_3: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 752/NetworkPolicy: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 1585/backup-0: 0% user + 1.4% kernel
+E/ActivityManager(  525):     1.4% 1620/binder:525_C: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 2728/binder:525_14: 0% user + 1.4% kernel
+E/ActivityManager(  525):     1.4% 2758/binder:525_1A: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 2763/binder:525_1C: 1.4% user + 0% kernel
+E/ActivityManager(  525):     1.4% 2766/binder:525_1F: 1.4% user + 0% kernel
+E/ActivityManager(  525):   11% 36/kworker/1:1-virtio_vsock: 0% user + 11% kernel
+E/ActivityManager(  525):   18% 1518/com.google.android.inputmethod.latin: 10% user + 7.7% kernel / faults: 1334 minor 5 major
+E/ActivityManager(  525):     5.1% 2021/ChromiumNet: 5.1% user + 0% kernel
+E/ActivityManager(  525):     2.5% 1556/HeapTaskDaemon: 2.5% user + 0% kernel
+E/ActivityManager(  525):     2.5% 1726/Back-P10-1: 0% user + 2.5% kernel
+E/ActivityManager(  525):     2.5% 2018/ThreadPoolForeg: 0% user + 2.5% kernel
+E/ActivityManager(  525):     2.5% 2028/ThreadPoolForeg: 0% user + 2.5% kernel
+E/ActivityManager(  525):     2.5% 4268/Block-P11-42: 2.5% user + 0% kernel
+E/ActivityManager(  525):   25% 3642/com.raiyan.caltrack.raiyan: 7.2% user + 18% kernel / faults: 35 minor 3 major
+E/ActivityManager(  525):     18% 3706/RenderThread: 0% user + 18% kernel
+E/ActivityManager(  525):     7.2% 3642/caltrack.raiyan: 3.6% user + 3.6% kernel
+E/ActivityManager(  525):    +0% 4633/binder:3642_4: 0% user + 0% kernel
