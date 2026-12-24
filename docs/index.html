@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>CalTrack — eat well, together</title>
+<meta name="description" content="CalTrack is a calorie tracker, meal planner, food budget and water tracker for two people sharing a kitchen. Private, offline, made for Android.">
+<meta name="theme-color" content="#FFF8F1" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14131F" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="pip.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="nav" id="top">
+  <a class="brand" href="#top" aria-label="CalTrack home">
+    <img src="pip.svg" width="28" height="28" alt="">
+    <span>CalTrack</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#features">Features</a>
+    <a href="#try">Try it</a>
+    <a class="nav-cta" href="#download">Download</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<!-- HERO -->
+<section class="hero" aria-labelledby="hero-title">
+  <div class="hero-copy">
+    <p class="eyebrow">Android · for you and your partner</p>
+    <h1 id="hero-title">Eat well,<br><span class="hl">together.</span></h1>
+    <p class="lede">Snap a meal, plan the week for two, keep the food budget honest and drink enough water — in a few taps, with a little friend cheering you on.</p>
+    <div class="cta-row">
+      <a class="btn btn-primary" href="#download">Download for Android</a>
+      <a class="btn btn-ghost" href="#features">See what it does</a>
+    </div>
+    <ul class="chips" aria-label="Highlights">
+      <li>Works offline</li><li>250 dishes, Bangladeshi first</li><li>Data stays on your phone</li>
+    </ul>
+  </div>
+
+  <div class="hero-art">
+    <div class="phone" role="img" aria-label="CalTrack's Today screen: a calorie ring about two-thirds full, 1,240 of 1,800 kcal, water at 1.5 of 2.5 litres, and lunch and breakfast logged.">
+      <div class="phone-notch"></div>
+      <div class="screen">
+        <p class="scr-hello">Today</p>
+        <div class="ring-wrap">
+          <svg class="ring" viewBox="0 0 120 120" aria-hidden="true">
+            <circle class="ring-bg" cx="60" cy="60" r="52"/>
+            <circle class="ring-fg" cx="60" cy="60" r="52"/>
+          </svg>
+          <div class="ring-label"><b data-count="1240">0</b><span>of 1,800 kcal</span></div>
+        </div>
+        <div class="scr-row">
+          <div class="mini mini-water"><span>Water</span><b>1.5 L</b><i style="--w:60%"></i></div>
+          <div class="mini mini-move"><span>Move</span><b>14 min</b><i style="--w:70%"></i></div>
+        </div>
+        <ul class="scr-meals">
+          <li><span class="dot d-sun"></span>Breakfast · Paratha &amp; egg <em>410</em></li>
+          <li><span class="dot d-mint"></span>Lunch · Rice, dal, rui <em>830</em></li>
+          <li class="scr-next"><span class="dot d-sky"></span>Next glass by 3:30 PM</li>
+        </ul>
+      </div>
+    </div>
+
+    <button class="pip-btn" id="pipHero" type="button" aria-label="Pip, the CalTrack mascot. Tap to make Pip hop.">
+      <svg class="pip" viewBox="0 0 200 190" aria-hidden="true">
+        <ellipse class="pip-shadow" cx="100" cy="178" rx="58" ry="8"/>
+        <g class="pip-body">
+          <path class="pip-blob" d="M100 22c46 0 82 32 82 80 0 44-34 70-82 70s-82-26-82-70c0-48 36-80 82-80z"/>
+          <ellipse class="pip-cheek" cx="52" cy="118" rx="12" ry="7"/>
+          <ellipse class="pip-cheek" cx="148" cy="118" rx="12" ry="7"/>
+          <g class="pip-eye" data-cx="72" data-cy="92">
+            <ellipse class="pip-white" cx="72" cy="92" rx="21" ry="25"/>
+            <g class="pip-pupil"><circle cx="72" cy="94" r="11"/><circle class="pip-glint" cx="76" cy="89" r="3.5"/></g>
+            <rect class="pip-lid" x="48" y="64" width="48" height="56" rx="24"/>
+          </g>
+          <g class="pip-eye" data-cx="128" data-cy="92">
+            <ellipse class="pip-white" cx="128" cy="92" rx="21" ry="25"/>
+            <g class="pip-pupil"><circle cx="128" cy="94" r="11"/><circle class="pip-glint" cx="132" cy="89" r="3.5"/></g>
+            <rect class="pip-lid" x="104" y="64" width="48" height="56" rx="24"/>
+          </g>
+          <path class="pip-mouth" d="M88 132q12 10 24 0"/>
+        </g>
+      </svg>
+    </button>
+  </div>
+</section>
+
+<!-- FEATURES -->
+<section id="features" class="section" aria-labelledby="features-title">
+  <div class="section-head reveal">
+    <p class="eyebrow">Everything a shared kitchen needs</p>
+    <h2 id="features-title">One app. Two people.<br>Zero spreadsheets.</h2>
+  </div>
+
+  <div class="grid">
+    <article class="card card-big c-coral reveal" style="--i:0">
+      <div class="icon" aria-hidden="true">📸</div>
+      <h3>Log a meal in seconds</h3>
+      <p>Snap one photo or a few — extra angles help. Pick the dish from smart suggestions or a 250-dish database with Bangladeshi food first. Set the portion, or type the exact weight in grams.</p>
+      <p class="fine">Calories show as an honest range that tightens when you weigh. An optional AI photo estimate uses your own API key — it's off by default, and everything else works offline.</p>
+    </article>
+
+    <article class="card c-mint reveal" style="--i:1">
+      <div class="icon" aria-hidden="true">🍛</div>
+      <h3>A planner that knows you both</h3>
+      <p>Restrictions, likes and dislikes for each of you. One shared dish when you can both eat it, a split when you can't — with servings sized to each person's goal. Don't fancy it? Swap any meal with one tap.</p>
+    </article>
+
+    <article class="card c-sun reveal" style="--i:2">
+      <div class="icon" aria-hidden="true">🛒</div>
+      <h3>Groceries, sorted by aisle</h3>
+      <p>Your plan becomes a shopping list grouped the way you walk the market, with an estimated cost in Taka before you leave home.</p>
+    </article>
+
+    <article class="card card-wide c-plum reveal" style="--i:3">
+      <div class="split">
+        <div>
+          <div class="icon" aria-hidden="true">৳</div>
+          <h3>Money meets calories</h3>
+          <p>Set a weekly food budget and see planned vs actual spend. Then see what your Taka buys: cost per 100 kcal and the cheapest protein in your basket.</p>
+          <div class="budget" role="img" aria-label="Example budget bar: 3,100 of 4,000 Taka spent this week, with 3,600 planned.">
+            <div class="budget-top"><span>This week</span><b>৳3,100 <small>/ ৳4,000</small></b></div>
+            <div class="bar"><i class="bar-plan" style="--w:90%"></i><i class="bar-spent" style="--w:77.5%"></i></div>
+            <div class="legend"><span class="lg lg-spent">Spent</span><span class="lg lg-plan">Planned</span></div>
+          </div>
+        </div>
+        <figure class="chart">
+          <svg viewBox="0 0 300 190" role="img" aria-labelledby="chartT chartD">
+            <title id="chartT">Taka per 100 kcal, example foods</title>
+            <desc id="chartD">An example chart. Rice about 3 Taka per 100 kcal, dal 5, eggs 9, chicken 14, rui fish 20.</desc>
+            <g class="bars">
+              <g transform="translate(0,10)"><text x="0" y="14">Rice</text><rect x="70" y="2" height="16" rx="8" width="33"/><text class="val" x="110" y="14">৳3</text></g>
+              <g transform="translate(0,45)"><text x="0" y="14">Dal</text><rect x="70" y="2" height="16" rx="8" width="55"/><text class="val" x="132" y="14">৳5</text></g>
+              <g transform="translate(0,80)"><text x="0" y="14">Eggs</text><rect x="70" y="2" height="16" rx="8" width="99"/><text class="val" x="176" y="14">৳9</text></g>
+              <g transform="translate(0,115)"><text x="0" y="14">Chicken</text><rect x="70" y="2" height="16" rx="8" width="154"/><text class="val" x="231" y="14">৳14</text></g>
+              <g transform="translate(0,150)"><text x="0" y="14">Rui fish</text><rect x="70" y="2" height="16" rx="8" width="200"/><text class="val" x="277" y="14" text-anchor="end">৳20</text></g>
+            </g>
+          </svg>
+          <figcaption>Taka per 100 kcal — an illustrative example. Yours comes from what you log.</figcaption>
+        </figure>
+      </div>
+    </article>
+
+    <article class="card c-sky reveal" style="--i:4">
+      <div class="icon" aria-hidden="true">💧</div>
+      <h3>Water, on a schedule</h3>
+      <p>A gentle rhythm through the day — "next glass by 3:30 PM" — plus suggestions of what to eat or drink next, and when.</p>
+    </article>
+
+    <article class="card c-coral reveal" style="--i:5">
+      <div class="icon" aria-hidden="true">🎯</div>
+      <h3>Targets backed by science</h3>
+      <p>Mifflin-St Jeor for your energy needs, a gentle ~500 kcal daily deficit, Asian BMI cut-offs and a protein target to keep you strong while you slim down.</p>
+    </article>
+
+    <article class="card c-mint reveal" style="--i:6">
+      <div class="icon" aria-hidden="true">🔒</div>
+      <h3>Private by design</h3>
+      <p>No account, no cloud. Every meal, weight and Taka stays on your phone.</p>
+    </article>
+  </div>
+</section>
+
+<!-- EXERCISE -->
+<section class="section exercise" aria-labelledby="ex-title">
+  <div class="ex-grid">
+    <div class="reveal">
+      <p class="eyebrow">Daily movement</p>
+      <h2 id="ex-title">12–20 minutes.<br>No equipment.</h2>
+      <p class="lede">A routine that rotates every day so it never gets stale, with an animated demo of every move. Tap through a few:</p>
+      <div class="ex-tabs" role="group" aria-label="Choose a move">
+        <button type="button" class="tab" aria-pressed="true" data-move="jack">Jumping jacks</button>
+        <button type="button" class="tab" aria-pressed="false" data-move="squat">Squats</button>
+        <button type="button" class="tab" aria-pressed="false" data-move="knees">High knees</button>
+      </div>
+      <p class="honest"><b>An honest note:</b> you can't spot-reduce fat. Crunches won't burn belly fat on their own — fat loss is whole-body, from a steady deficit plus movement. CalTrack plans for exactly that.</p>
+    </div>
+    <div class="ex-stage reveal" style="--i:1">
+      <svg id="stick" viewBox="0 0 100 110" role="img" aria-label="A stick figure demonstrating jumping jacks">
+        <ellipse class="st-shadow" cx="50" cy="104" rx="22" ry="3"/>
+        <path id="stickPath" class="st-body" d=""/>
+        <circle id="stickHead" class="st-head" cx="50" cy="22" r="7"/>
+      </svg>
+      <p class="ex-label" id="exLabel" aria-live="polite">Jumping jacks · 40 s</p>
+    </div>
+  </div>
+</section>
+
+<!-- TRY IT -->
+<section id="try" class="section" aria-labelledby="try-title">
+  <div class="section-head reveal">
+    <p class="eyebrow">Try it here</p>
+    <h2 id="try-title">Feel how it works.</h2>
+  </div>
+
+  <div class="demos">
+    <article class="card demo reveal" style="--i:0" aria-labelledby="wTitle">
+      <h3 id="wTitle">Fill the glass</h3>
+      <div class="glass-wrap">
+        <svg class="glass" viewBox="0 0 120 160" aria-hidden="true">
+          <defs><clipPath id="glassClip"><path d="M14 8h92l-10 140a8 8 0 0 1-8 7H32a8 8 0 0 1-8-7z"/></clipPath></defs>
+          <g clip-path="url(#glassClip)">
+            <rect class="glass-bg" x="0" y="0" width="120" height="160"/>
+            <g id="waterLevel" class="water-level">
+              <path class="wave wave-back" d="M0 10q15-8 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V200H0z"/>
+              <path class="wave wave-front" d="M0 10q15 8 30 0t30 0 30 0 30 0 30 0 30 0 30 0 30 0V200H0z"/>
+            </g>
+          </g>
+          <path class="glass-edge" d="M14 8h92l-10 140a8 8 0 0 1-8 7H32a8 8 0 0 1-8-7z"/>
+        </svg>
+        <div class="glass-info">
+          <p class="big"><b id="wAmt">0</b><small> / 2,500 ml</small></p>
+          <p id="wNext" class="muted" aria-live="polite">Start with a glass now.</p>
+          <div class="btn-row">
+            <button class="btn btn-sky" id="wAdd" type="button">+250 ml</button>
+            <button class="btn btn-ghost btn-sm" id="wReset" type="button">Reset</button>
+          </div>
+        </div>
+      </div>
+    </article>
+
+    <article class="card demo reveal" style="--i:1" aria-labelledby="gTitle">
+      <h3 id="gTitle">Weigh it, know it</h3>
+      <p class="muted">Chicken biryani · <span id="gMode">eyeballed portion</span></p>
+      <p class="big" aria-live="polite"><b id="gRange">~510–770</b><small> kcal</small></p>
+      <div class="range-viz" aria-hidden="true"><div class="range-track"><i id="gBand"></i><span id="gMid"></span></div></div>
+      <label class="slider-label" for="grams">Weight on your scale: <b id="gVal">350 g</b></label>
+      <input id="grams" type="range" min="100" max="600" step="10" value="350">
+      <p class="fine" id="gNote">Move the slider like you've weighed it, and watch the range tighten.</p>
+      <button class="btn btn-ghost btn-sm" id="gReset" type="button">Back to a guess</button>
+    </article>
+  </div>
+</section>
+
+<!-- TWO APPS + GOALS -->
+<section class="section" aria-labelledby="pair-title">
+  <div class="reveal">
+    <p class="eyebrow">Two phones, one kitchen</p>
+    <h2 id="pair-title">Your own app. Each other's progress.</h2>
+    <p class="lede">Raiyan and Afra each get their own CalTrack. Pair them once with a code and each of you logs your own meals, water and workouts, while seeing how the other is doing. The meal plan and grocery list stay in step on both phones. Everything is encrypted with your code before it leaves the phone, and there's no account to make.</p>
+    <p class="lede"><b>Made for your stomach too:</b> tell it about lactose intolerance or IBS and it swaps in lactose-free ingredients and leans toward gentler, low-FODMAP meals. Dislike a vegetable? It never shows up in your plan.</p>
+    <p class="lede"><b>Goals you can actually hit:</b> work out 3 times a week, stay within your calories 5 days, drink your water, log every day, reach a weight, or keep the shared food budget. Progress bars show where each of you stands this week.</p>
+  </div>
+</section>
+
+<!-- WIDGET + PIP -->
+<section class="section" aria-labelledby="widget-title">
+  <div class="ex-grid">
+    <div class="reveal">
+      <p class="eyebrow">On your home screen</p>
+      <h2 id="widget-title">Today, at a glance.</h2>
+      <p class="lede">The CalTrack widget shows today's calories and water, with quick add for a meal or a glass — no need to open the app.</p>
+      <p class="lede">And meet <b>Pip</b>: a round little blob who reacts to what you do. A hop when you log, a sip when you drink, a cheer when you hit a goal.</p>
+    </div>
+    <div class="widget-stage reveal" style="--i:1">
+      <div class="widget" role="group" aria-label="Widget preview">
+        <div class="w-top">
+          <img src="pip.svg" width="34" height="34" alt="" class="w-pip" id="wPip">
+          <div><b id="wgKcal">1,240</b><span> / 1,800 kcal</span></div>
+        </div>
+        <div class="w-bar"><i id="wgKbar" style="--w:69%"></i></div>
+        <div class="w-water" aria-label="Water today"><span id="wgDrops"></span><small id="wgWater">6 / 10 glasses</small></div>
+        <div class="w-actions">
+          <button type="button" id="wgMeal">+ Meal</button>
+          <button type="button" id="wgGlass">+ Glass</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DOWNLOAD -->
+<section id="download" class="section download" aria-labelledby="dl-title">
+  <div class="dl-card reveal">
+    <h2 id="dl-title">Get CalTrack</h2>
+    <p class="lede">Free, for Android phones.</p>
+    <a class="btn btn-download" href="CalTrack-Raiyan.apk">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Download Raiyan's app
+    </a>
+    <a class="btn btn-download" href="CalTrack-Afra.apk" style="margin-top:12px">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 20h16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      Download Afra's app
+    </a>
+    <p class="lede" style="margin-top:12px">Each of you installs your own app. Then pair them in Profiles with a code, and you'll see each other's progress.</p>
+    <p><a class="link" href="https://github.com/Raidor2050/caltrack-apps">View the source</a></p>
+    <ol class="steps">
+      <li><b>Download the APK</b> on your phone.</li>
+      <li><b>Allow install from this source</b> when Android asks.</li>
+      <li><b>Open CalTrack</b> and set up you and your partner.</li>
+      <li><b>Add the widget:</b> long-press the home screen → Widgets → CalTrack.</li>
+    </ol>
+    <p class="fine">This is a test build signed with a debug key, so Android may show a warning before it installs.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="footer">
+  <p><img src="pip.svg" width="22" height="22" alt=""> Made for two.</p>
+  <p><a class="link" href="https://github.com/Raidor2050/caltrack-apps">Source on GitHub</a></p>
+</footer>
+
+<script src="app.js" defer></script>
+</body>
+</html>

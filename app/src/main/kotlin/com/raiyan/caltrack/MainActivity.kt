@@ -1,0 +1,197 @@
+package com.raiyan.caltrack
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.provider.MediaStore
+import android.view.Gravity
+import android.widget.FrameLayout
+import com.raiyan.caltrack.engine.Store
+import com.raiyan.caltrack.screens.*
+import com.raiyan.caltrack.ui.*
+import java.io.File
+
+/**
+ * Single activity. Four tabs (Today, Plan, Insights, Move) around a centre "+" that opens meal logging.
+ * Detail screens are pushed on a [Navigator]; sheets and snacks overlay the window.
+ */
+class MainActivity : Activity() {
+    lateinit var nav: Navigator
+    private lateinit var bottom: BottomNav
+    private var tab = 0
+    private var photoCallback: ((String?) -> Unit)? = null
+    private var pendingPhoto: File? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        installCrashLog()
+        Store.init(this)
+        com.raiyan.caltrack.engine.Sync.start(this)
+        com.raiyan.caltrack.engine.Sync.schedule(this)
+        Motion.sync(this)
+        EdgeToEdge.setup(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(Theme.c(this@MainActivity).bg) }
+        val content = FrameLayout(this)
+        root.addView(content, FrameLayout.LayoutParams(-1, -1))
+        nav = Navigator(content)
+        bottom = BottomNav(this, listOf(
+            NavTab(IconKind.HOME, "Today"), NavTab(IconKind.PLAN, "Plan"),
+            NavTab(IconKind.CHART, "Insights"), NavTab(IconKind.RUN, "Move")))
+        root.addView(bottom, FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM))
+        root.setOnApplyWindowInsetsListener { v, insets ->
+            bottom.setBottomInset(EdgeToEdge.bars(insets).bottom); v.onApplyWindowInsets(insets); insets
+        }
+        bottom.onSelect = { showTab(it) }
+        bottom.onCenter = { LogFlow.openChooser(this) }
+        nav.onChange = { bottom.animate().translationY(if (nav.canPop) bottom.height.toFloat() * 1.3f else 0f).setDuration(240).start() }
+        setContentView(root)
+        if (!Store.settings.onboarded) {
+            bottom.visibility = android.view.View.GONE
+            nav.replaceRoot(Onboarding.build(this) { bottom.visibility = android.view.View.VISIBLE; showTab(0) }, Transition.NONE)
+        } else {
+            showTab(0, first = true)
+            handleIntent(intent)
+        }
+        root.post { reportLastCrash(); dailyUpdateCheck() }
+    }
+
+    override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
+
+    private fun handleIntent(i: Intent?) {
+        when (i?.getStringExtra("open")) {
+            "log" -> root().post { LogFlow.openChooser(this) }
+            "camera" -> root().post { LogFlow.startWithCamera(this) }
+            "water" -> root().post { openWater() }
+        }
+        i?.removeExtra("open")
+    }
+
+    private fun root() = window.decorView
+
+    fun showTab(i: Int, first: Boolean = false) {
+        tab = i
+        while (nav.canPop) nav.pop(Transition.NONE)
+        val v = try {
+            when (i) {
+                0 -> TodayScreen.build(this)
+                1 -> PlanScreen.build(this)
+                2 -> InsightsScreen.build(this)
+                else -> MoveScreen.build(this)
+            }
+        } catch (e: Exception) {
+            saveCrash(e); errorView()
+        }
+        nav.replaceRoot(v, if (first) Transition.NONE else Transition.FADE_THROUGH)
+        bottom.select(i, animate = !first)
+    }
+
+    fun openWater(origin: android.view.View? = null) = nav.push(WaterScreen.build(this), if (origin != null) Transition.CONTAINER else Transition.SHARED_AXIS, origin)
+    fun openProfiles() = nav.push(ProfileScreen.build(this))
+
+    @Deprecated("Activity back handling for API 26+")
+    override fun onBackPressed() {
+        if (Sheet.handleBack(this)) return
+        if (nav.handleBack()) return
+        if (tab != 0) { showTab(0); return }
+        @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    // ---------- photos ----------
+
+    /** Opens the camera app; the full-size photo is saved in app storage. Callback gets its path, or null. */
+    fun takePhoto(cb: (String?) -> Unit) {
+        val f = PhotoProvider.newFile(this)
+        pendingPhoto = f; photoCallback = cb
+        val uri = PhotoProvider.uriFor(this, f)
+        val i = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+            putExtra(MediaStore.EXTRA_OUTPUT, uri)
+            addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            clipData = android.content.ClipData.newRawUri("photo", uri)
+        }
+        try { startActivityForResult(i, REQ_CAMERA) } catch (e: Exception) {
+            photoCallback = null; Snack.show(this, "No camera app found. Try choosing a photo instead.", "📷"); cb(null)
+        }
+    }
+
+    /** Lets them choose a photo from the gallery; it's copied into app storage. */
+    fun pickPhoto(cb: (String?) -> Unit) {
+        photoCallback = cb
+        val i = Intent(Intent.ACTION_GET_CONTENT).apply { type = "image/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        try { startActivityForResult(Intent.createChooser(i, "Choose a meal photo"), REQ_PICK) } catch (e: Exception) { photoCallback = null; cb(null) }
+    }
+
+    @Deprecated("Activity results for API 26+")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION") super.onActivityResult(requestCode, resultCode, data)
+        val cb = photoCallback ?: return
+        photoCallback = null
+        when (requestCode) {
+            REQ_CAMERA -> {
+                val f = pendingPhoto
+                cb(if (resultCode == RESULT_OK && f != null && f.exists() && f.length() > 0) f.absolutePath else { f?.delete(); null })
+            }
+            REQ_PICK -> {
+                val uri: Uri? = data?.data
+                if (resultCode != RESULT_OK || uri == null) { cb(null); return }
+                val f = PhotoProvider.newFile(this)
+                val ok = runCatching { contentResolver.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } } }.isSuccess
+                cb(if (ok) f.absolutePath else null)
+            }
+        }
+    }
+
+    override fun onPause() { super.onPause(); Store.flushNow() }
+
+    override fun onResume() {
+        super.onResume()
+        val s = com.raiyan.caltrack.engine.Sync
+        if (s.isPaired(this) && System.currentTimeMillis() - s.lastSent(this) > 120_000) s.syncNow(this)
+    }
+
+    fun openGoals() = nav.push(GoalsScreen.build(this))
+
+    // ---------- stability ----------
+    private fun crashFile() = File(filesDir, "last_crash.txt")
+
+    private fun saveCrash(e: Throwable) = runCatching {
+        val sw = java.io.StringWriter(); e.printStackTrace(java.io.PrintWriter(sw))
+        crashFile().writeText("CalTrack ${packageName} ${android.os.Build.MODEL} Android ${android.os.Build.VERSION.RELEASE}\n${java.util.Date()}\n$sw".take(12000))
+    }
+
+    /** Keep a note of a crash so the next start can say so (nothing is sent anywhere). */
+    private fun installCrashLog() {
+        val prev = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> saveCrash(e); runCatching { Store.flushNow() }; prev?.uncaughtException(t, e) }
+    }
+
+    private fun reportLastCrash() {
+        val f = crashFile()
+        if (!f.exists()) return
+        val report = runCatching { f.readText() }.getOrDefault("")
+        f.delete()
+        Snack.show(this, "CalTrack closed unexpectedly last time. Sorry!", "🩹", "Share report") {
+            val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
+            startActivity(Intent.createChooser(i, "Share the crash report"))
+        }
+    }
+
+    private fun dailyUpdateCheck() {
+        val u = com.raiyan.caltrack.engine.Updater
+        if (System.currentTimeMillis() - u.lastCheck(this) < 20 * 3600_000L) return
+        u.check(this) { rel, _ ->
+            if (rel != null) Snack.show(this, "CalTrack ${rel.versionName} is ready", "⬆️", "Update") { openProfiles() }
+        }
+    }
+
+    private fun errorView(): android.view.View {
+        val p = Theme.c(this)
+        val col = vcol(this).apply { gravity = Gravity.CENTER; setPadding(dp(this@MainActivity, 32), 0, dp(this@MainActivity, 32), 0); setBackgroundColor(p.bg) }
+        col.addView(MascotView(this).apply { setMood(Mood.SLEEPY) }, android.widget.LinearLayout.LayoutParams(dp(this, 140), dp(this, 140)))
+        col.addView(text(this, TextStyle.TITLE, p.ink, "This screen hit a problem").apply { gravity = Gravity.CENTER })
+        col.addView(text(this, TextStyle.BODY, p.inkSoft, "Your data is safe. Try another tab, or reopen the app.").apply { gravity = Gravity.CENTER })
+        return col
+    }
+
+    companion object { const val REQ_CAMERA = 41; const val REQ_PICK = 42 }
+}

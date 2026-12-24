@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Builds build/CalTrack.apk using only the Android framework (no AndroidX):
+#   aapt2 (resources) -> javac (R) + kotlinc (app code) -> dx (dex) -> zipalign -> apksigner
+# Tools: JDK 17+, aapt2, dx (Debian: dalvik-exchange), zipalign, apksigner,
+#        an android.jar for API 34, and the Kotlin 2.0 compiler jars (KOTLIN_LIBS dir).
+set -euo pipefail
+cd "$(dirname "$0")"
+ANDROID_JAR="${ANDROID_JAR:-/opt/android-sdk/platforms/android-34/android.jar}"
+KOTLIN_LIBS="${KOTLIN_LIBS:-/opt/kotlinc-libs}"
+AAPT2="${AAPT2:-aapt2}"; DX="${DX:-dalvik-exchange}"
+STDLIB="$KOTLIN_LIBS/kotlin-stdlib-2.0.21.jar"
+# One APK per person: ./build.sh raiyan | ./build.sh afra | ./build.sh (both)
+if [ $# -eq 0 ]; then "$0" raiyan; "$0" afra; exit 0; fi
+ME="$1"; case "$ME" in raiyan) PARTNER=afra; NAME=Raiyan ;; afra) PARTNER=raiyan; NAME=Afra ;; *) echo "usage: $0 [raiyan|afra]"; exit 1 ;; esac
+APP_ID="com.raiyan.caltrack.$ME"
+OUT=build/$ME; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dexin" "$OUT/src"
+sed -e "s/@APP_LABEL@/CalTrack $NAME/g" -e "s/@APP_ID@/$APP_ID/g" -e "s/@ICON@/ic_launcher_$ME/g" app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+cat > "$OUT/src/Flavor.kt" <<KT
+package com.raiyan.caltrack
+object Flavor { const val ME = "$ME"; const val PARTNER = "$PARTNER" }
+KT
+
+echo "== resources"
+"$AAPT2" compile --dir app/src/main/res -o "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
+"$AAPT2" link -I "$ANDROID_JAR" --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$APP_ID" --java "$OUT/gen" \
+   --min-sdk-version 26 --target-sdk-version 34 -o "$OUT/base.apk" "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
+[ -f "$OUT/base.apk" ]
+
+echo "== R + kotlin"
+javac -nowarn --release 8 -cp "$ANDROID_JAR" -d "$OUT/classes" $(find "$OUT/gen" -name '*.java') 2>&1 | grep -v -e JAVA_TOOL -e 'warning:' || true
+CP=$(ls "$KOTLIN_LIBS"/*.jar | tr '\n' ':')
+java -Xmx3g -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-reflect -no-stdlib -nowarn \
+   -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -Xstring-concat=inline \
+   -Xno-param-assertions -Xno-call-assertions -Xno-receiver-assertions \
+   -cp "$ANDROID_JAR:$STDLIB:$OUT/classes" -d "$OUT/classes" "$OUT/src/Flavor.kt" $(find app/src/main/kotlin -name '*.kt' ! -name Flavor.kt) 2>&1 | grep -v JAVA_TOOL || true
+[ -n "$(find "$OUT/classes" -name 'MainActivity.class')" ]
+
+echo "== dex"
+(cd "$OUT/classes" && jar cf ../dexin/app.jar .)
+cp "$STDLIB" "$OUT/dexin/stdlib.jar"; zip -q -d "$OUT/dexin/stdlib.jar" 'META-INF/versions/*' 'module-info.class' >/dev/null 2>&1 || true
+"$DX" --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/dexin/app.jar" "$OUT/dexin/stdlib.jar" 2>&1 | grep -v JAVA_TOOL || true
+
+echo "== package"
+cp "$OUT/base.apk" "$OUT/unsigned.apk"; (cd "$OUT" && zip -q unsigned.apk classes.dex)
+zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
+if [ -n "${RELEASE_KEYSTORE:-}" ] && [ -f "$RELEASE_KEYSTORE" ]; then
+  # Release signing: RELEASE_KEYSTORE=path/to.jks RELEASE_PASS_FILE=path/to/password.txt ./build.sh
+  export CT_PASS="$(cat "$RELEASE_PASS_FILE")"
+  apksigner sign --ks "$RELEASE_KEYSTORE" --ks-pass env:CT_PASS --key-pass env:CT_PASS --ks-key-alias caltrack \
+    --out "build/CalTrack-$NAME.apk" "$OUT/aligned.apk"
+else
+  KS="${KEYSTORE:-$HOME/.caltrack-debug.keystore}"
+  [ -f "$KS" ] || keytool -genkeypair -keystore "$KS" -storepass android -keypass android -alias caltrack \
+     -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=CalTrack Debug" >/dev/null 2>&1
+  apksigner sign --ks "$KS" --ks-pass pass:android --key-pass pass:android --ks-key-alias caltrack --out "build/CalTrack-$NAME.apk" "$OUT/aligned.apk"
+fi
+apksigner verify "build/CalTrack-$NAME.apk" && ls -la "build/CalTrack-$NAME.apk"

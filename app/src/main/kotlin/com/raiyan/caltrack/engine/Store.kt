@@ -1,0 +1,384 @@
+package com.raiyan.caltrack.engine
+
+import android.content.Context
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import com.raiyan.caltrack.data.FoodDb
+import com.raiyan.caltrack.data.MealType
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+/**
+ * All app state in memory, persisted as one JSON file (filesDir/caltrack.json).
+ * Mutate on the main thread only; each change notifies listeners synchronously, then (debounced ~250 ms)
+ * writes a JSON snapshot on a background executor, refreshes the widget prefs and broadcasts WIDGET_REFRESH.
+ * Before init() it works purely in memory (handy for JVM tests).
+ */
+object Store {
+
+    const val FILE_NAME = "caltrack.json"
+    const val WIDGET_PREFS = "caltrack_widget"
+    const val ACTION_WIDGET_REFRESH = "com.raiyan.caltrack.WIDGET_REFRESH"
+
+    private var appContext: Context? = null
+    private val io by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "caltrack-store").apply { isDaemon = true } } }
+    private val main by lazy { Handler(Looper.getMainLooper()) }
+    private val listeners = ArrayList<() -> Unit>()
+    private val flushRunnable = Runnable { flushNow() }
+
+    private val _people = Person.defaults().toMutableList()
+    private val _log = ArrayList<LogEntry>()
+    private val _water = ArrayList<WaterEntry>()
+    private val _workouts = ArrayList<WorkoutEntry>()
+    private val _weights = ArrayList<WeightEntry>()
+    private val _expenses = ArrayList<Expense>()
+    private val _plan = ArrayList<PlanSlot>()
+    private val _groceries = ArrayList<GroceryItem>()
+    private val _goals = ArrayList<Goal>()
+    val goals: List<Goal> get() = _goals
+
+    var settings = Settings(); private set
+    val people: List<Person> get() = _people
+    val log: List<LogEntry> get() = _log
+    val water: List<WaterEntry> get() = _water
+    val workouts: List<WorkoutEntry> get() = _workouts
+    val weights: List<WeightEntry> get() = _weights
+    val expenses: List<Expense> get() = _expenses
+    val plan: List<PlanSlot> get() = _plan
+    val groceries: List<GroceryItem> get() = _groceries
+
+    val isInitialized: Boolean get() = appContext != null
+
+    /** One-time: adds Raiyan's okra dislikes to profiles saved before they existed. Health conditions are only ever entered on the phone. */
+    private var migratedV2 = false
+
+    internal fun migrateV2() {
+        for (p in _people) when (p.id) {
+            "raiyan" -> p.dislikes = p.dislikes + Person.RAIYAN_DISLIKES
+        }
+    }
+
+    // ---------- lifecycle ----------
+
+    /** Loads synchronously (one small file) so the first frame has data. Safe to call repeatedly. */
+    fun init(context: Context) {
+        if (appContext != null) return
+        val ctx = context.applicationContext ?: context
+        val f = File(ctx.filesDir, FILE_NAME)
+        if (f.exists()) runCatching { load(JSONObject(f.readText())) } else settings.activePersonId = com.raiyan.caltrack.Flavor.ME
+        appContext = ctx
+        if (!migratedV2) { migrateV2(); migratedV2 = true; changed() }
+        settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx)
+        writeWidget()
+    }
+
+    fun addListener(l: () -> Unit) { if (l !in listeners) listeners.add(l) }
+    fun removeListener(l: () -> Unit) { listeners.remove(l) }
+
+    /** Call after mutating any object in place. */
+    fun changed() {
+        listeners.toList().forEach { runCatching { it() } }
+        if (appContext == null) return
+        main.removeCallbacks(flushRunnable)
+        main.postDelayed(flushRunnable, 250)
+    }
+
+    /** Persist + widget refresh immediately (e.g. from Activity.onPause). Main thread. */
+    fun flushNow() {
+        val ctx = appContext ?: return
+        main.removeCallbacks(flushRunnable)
+        val snapshot = toJson().toString()
+        io.execute {
+            runCatching {
+                val dir = ctx.filesDir
+                val tmp = File(dir, "$FILE_NAME.tmp")
+                tmp.outputStream().use { it.write(snapshot.toByteArray(Charsets.UTF_8)); it.fd.sync() }
+                if (!tmp.renameTo(File(dir, FILE_NAME))) { File(dir, FILE_NAME).delete(); tmp.renameTo(File(dir, FILE_NAME)) }
+            }
+        }
+        writeWidget()
+    }
+
+    /** Rewrites the widget's SharedPreferences and pings TodayWidget. Also call on day change / boot. */
+    fun refreshWidget() = writeWidget()
+
+    private fun writeWidget() {
+        val ctx = appContext ?: return
+        val day = Dates.today(); val now = System.currentTimeMillis()
+        val ed = ctx.getSharedPreferences(WIDGET_PREFS, Context.MODE_PRIVATE).edit()
+        ed.putString("active", com.raiyan.caltrack.Flavor.ME).putLong("day", day).putLong("updated", now)
+        ed.putString("people", _people.joinToString(",") { it.id })
+        ed.putString("currency", settings.currencySymbol)
+        for (p in _people) {
+            val t = totalsFor(p.id, day)
+            val next = runCatching { Coach.suggestions(p, now).firstOrNull() }.getOrNull()
+            ed.putString("${p.id}_name", p.name)
+            ed.putInt("${p.id}_color", p.colorIndex)
+            ed.putInt("${p.id}_kcal", t.kcal)
+            ed.putInt("${p.id}_target", Nutrition.targetKcal(p))
+            ed.putInt("${p.id}_water", t.waterMl)
+            ed.putInt("${p.id}_water_goal", Nutrition.waterGoalMl(p))
+            ed.putInt("${p.id}_protein", t.protein.roundToInt())
+            ed.putInt("${p.id}_protein_target", Nutrition.proteinTargetG(p))
+            ed.putInt("${p.id}_workout_kcal", t.workoutKcal)
+            ed.putString("${p.id}_next", next?.title ?: "")
+            ed.putString("${p.id}_next_emoji", next?.emoji ?: "")
+            ed.putString("${p.id}_next_when", next?.whenLabel ?: "")
+        }
+        ed.apply()
+        runCatching { ctx.sendBroadcast(Intent(ACTION_WIDGET_REFRESH).setPackage(ctx.packageName)) }
+    }
+
+    // ---------- people & settings ----------
+
+    fun person(id: String): Person = _people.firstOrNull { it.id == id } ?: _people.first()
+    val activePerson: Person get() = person(settings.activePersonId)
+    fun partnerOf(id: String): Person? = _people.firstOrNull { it.id != id }
+
+    fun updatePerson(p: Person) {
+        val i = _people.indexOfFirst { it.id == p.id }
+        if (i >= 0) _people[i] = p else _people.add(p)
+        changed()
+    }
+
+    fun updateSettings(s: Settings) { settings = s; changed() }
+    fun setActivePerson(id: String) { settings.activePersonId = id; changed() }
+
+    // ---------- generic list helpers ----------
+
+    private inline fun <T> upsert(list: MutableList<T>, item: T, same: (T) -> Boolean) {
+        val i = list.indexOfFirst(same)
+        if (i >= 0) list[i] = item else list.add(item)
+        changed()
+    }
+
+    fun addLog(e: LogEntry) { _log.add(e); changed() }
+    fun updateLog(e: LogEntry) = upsert(_log, e) { it.id == e.id }
+    fun removeLog(id: String) { if (_log.removeAll { it.id == id }) changed() }
+
+    fun addWater(personId: String, ml: Int, timeMillis: Long = System.currentTimeMillis()): WaterEntry =
+        WaterEntry(personId = personId, timeMillis = timeMillis, ml = ml).also { _water.add(it); changed() }
+    fun addWater(e: WaterEntry) { _water.add(e); changed() }
+    fun updateWater(e: WaterEntry) = upsert(_water, e) { it.id == e.id }
+    fun removeWater(id: String) { if (_water.removeAll { it.id == id }) changed() }
+    /** Undo the most recent glass today. */
+    fun undoLastWater(personId: String) {
+        val today = Dates.today()
+        _water.filter { it.personId == personId && Dates.epochDay(it.timeMillis) == today }.maxByOrNull { it.timeMillis }?.let { removeWater(it.id) }
+    }
+
+    fun addWorkout(e: WorkoutEntry) { _workouts.add(e); changed() }
+    fun updateWorkout(e: WorkoutEntry) = upsert(_workouts, e) { it.id == e.id }
+    fun removeWorkout(id: String) { if (_workouts.removeAll { it.id == id }) changed() }
+
+    /** Also updates the person's current weight when it's the newest entry. */
+    fun addWeight(e: WeightEntry) {
+        _weights.add(e)
+        val newest = _weights.filter { it.personId == e.personId }.maxByOrNull { it.timeMillis }
+        if (newest?.id == e.id) _people.firstOrNull { it.id == e.personId }?.weightKg = e.kg
+        changed()
+    }
+    fun updateWeight(e: WeightEntry) = upsert(_weights, e) { it.id == e.id }
+    fun removeWeight(id: String) { if (_weights.removeAll { it.id == id }) changed() }
+
+    fun addExpense(e: Expense) { _expenses.add(e); changed() }
+    fun updateExpense(e: Expense) = upsert(_expenses, e) { it.id == e.id }
+    fun removeExpense(id: String) { if (_expenses.removeAll { it.id == id }) changed() }
+
+    /** Replace every slot in [fromDay, fromDay+days) with [slots]. */
+    fun setPlan(slots: List<PlanSlot>, fromDay: Long = slots.minOfOrNull { it.epochDay } ?: Dates.today(), days: Int = 7) {
+        _plan.removeAll { it.epochDay in fromDay until fromDay + days }
+        _plan.addAll(slots); _plan.sortWith(compareBy<PlanSlot> { it.epochDay }.thenBy { it.meal.ordinal })
+        changed()
+    }
+    fun updateSlot(s: PlanSlot) = upsert(_plan, s) { it.id == s.id }
+    fun removeSlot(id: String) { if (_plan.removeAll { it.id == id }) changed() }
+    fun planFor(epochDay: Long): List<PlanSlot> = _plan.filter { it.epochDay == epochDay }.sortedBy { it.meal.ordinal }
+    fun planWeek(fromDay: Long): List<PlanSlot> = _plan.filter { it.epochDay in fromDay until fromDay + 7 }
+
+    fun setGroceries(items: List<GroceryItem>) { _groceries.clear(); _groceries.addAll(items); changed() }
+    fun addGrocery(g: GroceryItem) = upsert(_groceries, g) { it.key == g.key }
+    fun updateGrocery(g: GroceryItem) = upsert(_groceries, g) { it.key == g.key }
+    fun toggleGrocery(key: String) { _groceries.firstOrNull { it.key == key }?.let { it.checked = !it.checked; changed() } }
+    fun removeGrocery(key: String) { if (_groceries.removeAll { it.key == key }) changed() }
+    fun clearCheckedGroceries() { if (_groceries.removeAll { it.checked }) changed() }
+
+    /** Rebuild the grocery list from the plan from [fromDay] for [days], keeping manual items and ticks. */
+    fun rebuildGroceries(fromDay: Long = Dates.today(), days: Int = 7) =
+        setGroceries(Groceries.refresh(_groceries, _plan.filter { it.epochDay in fromDay until fromDay + days && !it.cooked }, _people))
+
+    /** Wipes all history (keeps profiles + settings). */
+    fun clearHistory() {
+        _log.clear(); _water.clear(); _workouts.clear(); _weights.clear(); _expenses.clear(); _plan.clear(); _groceries.clear()
+        changed()
+    }
+
+    // ---------- queries ----------
+
+    fun entriesFor(personId: String, epochDay: Long): List<LogEntry> =
+        _log.filter { it.personId == personId && Dates.epochDay(it.timeMillis) == epochDay }.sortedBy { it.timeMillis }
+
+    fun entriesFor(personId: String, epochDay: Long, meal: MealType): List<LogEntry> = entriesFor(personId, epochDay).filter { it.meal == meal }
+
+    fun waterFor(personId: String, epochDay: Long): List<WaterEntry> =
+        _water.filter { it.personId == personId && Dates.epochDay(it.timeMillis) == epochDay }.sortedBy { it.timeMillis }
+
+    fun workoutsFor(personId: String, epochDay: Long): List<WorkoutEntry> =
+        _workouts.filter { it.personId == personId && Dates.epochDay(it.timeMillis) == epochDay }.sortedBy { it.timeMillis }
+
+    fun weightsFor(personId: String): List<WeightEntry> = _weights.filter { it.personId == personId }.sortedBy { it.timeMillis }
+
+    fun totalsFor(personId: String, epochDay: Long): DayTotals {
+        val e = entriesFor(personId, epochDay)
+        return DayTotals(
+            kcal = e.sumOf { it.kcal },
+            protein = e.fold(0f) { a, x -> a + x.protein }, carbs = e.fold(0f) { a, x -> a + x.carbs },
+            fat = e.fold(0f) { a, x -> a + x.fat }, fiber = e.fold(0f) { a, x -> a + x.fiber },
+            waterMl = waterFor(personId, epochDay).sumOf { it.ml },
+            workoutKcal = workoutsFor(personId, epochDay).sumOf { it.kcal },
+            spendBdt = e.filter { Budget.countsAsSpend(it) }.sumOf { it.priceBdt }
+        )
+    }
+
+    /** Distinct foods (by foodId, else name), most recent first — use as one-tap re-log templates. */
+    fun recentFoods(personId: String, limit: Int = 12): List<LogEntry> =
+        _log.filter { it.personId == personId }.sortedByDescending { it.timeMillis }
+            .distinctBy { it.foodId ?: it.name.lowercase() }.take(limit)
+
+    /** Most-logged foods in the last [days] days, most frequent first (ties: most recent). */
+    fun frequentFoods(personId: String, limit: Int = 12, days: Int = 30): List<LogEntry> {
+        val since = Dates.today() - days
+        return _log.filter { it.personId == personId && Dates.epochDay(it.timeMillis) >= since }
+            .groupBy { it.foodId ?: it.name.lowercase() }.values
+            .sortedWith(compareByDescending<List<LogEntry>> { it.size }.thenByDescending { g -> g.maxOf { it.timeMillis } })
+            .map { g -> g.maxByOrNull { it.timeMillis }!! }.take(limit)
+    }
+
+    /** Mean logged kcal over the last [days] days that have any log (null if < 7 such days). */
+    fun avgIntake(personId: String, days: Int = 21): Double? {
+        val since = Dates.today() - days
+        val byDay = _log.filter { it.personId == personId && Dates.epochDay(it.timeMillis) in since until Dates.today() }
+            .groupBy { Dates.epochDay(it.timeMillis) }
+        if (byDay.size < 7) return null
+        return byDay.values.map { d -> d.sumOf { it.kcal } }.average()
+    }
+
+    fun adaptiveFor(p: Person): Adaptive? = Nutrition.adaptiveTarget(p, weightsFor(p.id), avgIntake(p.id))
+
+    /** Consecutive days up to today (or yesterday) with at least one food log. */
+    fun streak(personId: String): Int {
+        val days = _log.filter { it.personId == personId }.map { Dates.epochDay(it.timeMillis) }.toHashSet()
+        var d = Dates.today(); if (d !in days) d -= 1
+        var n = 0
+        while (d in days) { n++; d-- }
+        return n
+    }
+
+    // ---------- JSON ----------
+
+    fun toJson(): JSONObject = JSONObject()
+        .put("v", 1)
+        .put("migratedV2", migratedV2)
+        .put("settings", settings.toJson())
+        .put("people", JSONArray().also { a -> _people.forEach { a.put(it.toJson()) } })
+        .put("log", JSONArray().also { a -> _log.forEach { a.put(it.toJson()) } })
+        .put("water", JSONArray().also { a -> _water.forEach { a.put(it.toJson()) } })
+        .put("workouts", JSONArray().also { a -> _workouts.forEach { a.put(it.toJson()) } })
+        .put("weights", JSONArray().also { a -> _weights.forEach { a.put(it.toJson()) } })
+        .put("expenses", JSONArray().also { a -> _expenses.forEach { a.put(it.toJson()) } })
+        .put("plan", JSONArray().also { a -> _plan.forEach { a.put(it.toJson()) } })
+        .put("groceries", JSONArray().also { a -> _groceries.forEach { a.put(it.toJson()) } })
+        .put("goals", JSONArray().also { a -> _goals.forEach { a.put(it.toJson()) } })
+
+    private fun load(o: JSONObject) {
+        migratedV2 = o.optBoolean("migratedV2", false)
+        o.optJSONObject("settings")?.let { settings = Settings.fromJson(it) }
+        val ppl = o.optJSONArray("people").mapObjects { Person.fromJson(it) }
+        if (ppl.isNotEmpty()) { _people.clear(); _people.addAll(ppl) }
+        _log.clear(); _log.addAll(o.optJSONArray("log").mapObjects { LogEntry.fromJson(it) })
+        _water.clear(); _water.addAll(o.optJSONArray("water").mapObjects { WaterEntry.fromJson(it) })
+        _workouts.clear(); _workouts.addAll(o.optJSONArray("workouts").mapObjects { WorkoutEntry.fromJson(it) })
+        _weights.clear(); _weights.addAll(o.optJSONArray("weights").mapObjects { WeightEntry.fromJson(it) })
+        _expenses.clear(); _expenses.addAll(o.optJSONArray("expenses").mapObjects { Expense.fromJson(it) })
+        _plan.clear(); _plan.addAll(o.optJSONArray("plan").mapObjects { PlanSlot.fromJson(it) })
+        _groceries.clear(); _groceries.addAll(o.optJSONArray("groceries").mapObjects { GroceryItem.fromJson(it) })
+        _goals.clear(); _goals.addAll(o.optJSONArray("goals").mapObjects { Goal.fromJson(it) }.filterNotNull())
+    }
+
+    // ---------- goals ----------
+    fun addGoal(g: Goal) { _goals.add(g); changed() }
+    fun removeGoal(id: String) { if (_goals.removeAll { it.id == id }) changed() }
+
+    // ---------- sync: replace what the partner's phone owns ----------
+    /** Replace the partner's entries from [fromDay] on with what their phone sent. */
+    fun replacePartnerData(personId: String, fromDay: Long, log: List<LogEntry>, water: List<WaterEntry>, workouts: List<WorkoutEntry>,
+                           weights: List<WeightEntry>, profile: Person?, goals: List<Goal>, expenses: List<Expense>, expensePrefix: String) {
+        val from = Dates.startMillis(fromDay)
+        _log.removeAll { it.personId == personId && it.timeMillis >= from }; _log.addAll(log)
+        _water.removeAll { it.personId == personId && it.timeMillis >= from }; _water.addAll(water)
+        _workouts.removeAll { it.personId == personId && it.timeMillis >= from }; _workouts.addAll(workouts)
+        _weights.removeAll { it.personId == personId && it.timeMillis >= from }; _weights.addAll(weights)
+        _expenses.removeAll { it.id.startsWith(expensePrefix) && it.timeMillis >= from }; _expenses.addAll(expenses)
+        _goals.removeAll { it.id.startsWith("$personId:") }; _goals.addAll(goals)
+        if (profile != null) {
+            val i = _people.indexOfFirst { it.id == personId }
+            if (i >= 0) _people[i] = profile.copy(colorIndex = _people[i].colorIndex) else _people.add(profile)
+        }
+        changed()
+    }
+    fun replacePlanAll(slots: List<PlanSlot>) { _plan.clear(); _plan.addAll(slots); _plan.sortWith(compareBy<PlanSlot> { it.epochDay }.thenBy { it.meal.ordinal }); changed() }
+
+    // ---------- demo ----------
+
+    /** Adds ~10 days of plausible history for every person so charts can be previewed. Not called automatically. */
+    fun seedDemoIfEmpty(): Boolean {
+        if (_log.isNotEmpty() || _water.isNotEmpty()) return false
+        val rnd = java.util.Random(42)
+        val today = Dates.today()
+        val byMeal = mapOf(
+            MealType.BREAKFAST to listOf("ruti", "paratha", "boiled_egg", "omelette", "oats_milk", "chira_doi", "khichuri", "banana"),
+            MealType.LUNCH to listOf("plain_rice", "masoor_dal_thin", "rui_curry", "chicken_curry", "mixed_sabji", "lal_shak", "khichuri"),
+            MealType.SNACK to listOf("banana", "guava", "apple", "jhalmuri", "milk_tea", "peanuts", "doi_plain", "singara"),
+            MealType.DINNER to listOf("plain_rice", "ruti", "masoor_dal_thin", "chicken_curry", "pangas_curry", "egg_curry", "mixed_sabji")
+        )
+        fun foodsFor(p: Person, meal: MealType) = byMeal.getValue(meal).mapNotNull { FoodDb.byId(it) }.filter { Diet.fitsFood(it, p) }
+            .ifEmpty { FoodDb.foods.filter { Diet.fitsFood(it, p) && it.kcal in 80..450 } }
+        for (d in 10 downTo 0) {
+            val day = today - d
+            for (p in _people) {
+                for (meal in MealType.values()) {
+                    if (d == 0 && meal.hour > 13) continue
+                    if (meal == MealType.SNACK && rnd.nextInt(3) == 0) continue
+                    val pool = foodsFor(p, meal)
+                    val picks = if (meal == MealType.SNACK) 1 else 2
+                    repeat(picks) {
+                        val f = pool[rnd.nextInt(pool.size)]
+                        val est = Estimate.forFood(f, null, listOf(0.75f, 1f, 1f, 1.25f)[rnd.nextInt(4)], rnd.nextInt(3))
+                        val t = Dates.at(day, meal.hour, rnd.nextInt(50))
+                        val outside = meal == MealType.SNACK && rnd.nextBoolean()
+                        _log.add(Estimate.toLogEntry(f, est, p.id, meal, t).copy(bought = outside))
+                    }
+                }
+                val glasses = if (d == 0) 3 else 5 + rnd.nextInt(5)
+                for (g in 0 until glasses) _water.add(WaterEntry(personId = p.id, timeMillis = Dates.at(day, 8 + g * 14 / glasses, rnd.nextInt(59)), ml = 250))
+                if (d % 2 == 0 && d > 0) {
+                    val items = Routine.today(p, day)
+                    val mins = Routine.minutes(items).toFloat()
+                    _workouts.add(WorkoutEntry(personId = p.id, timeMillis = Dates.at(day, 18, 30), exerciseId = items.getOrNull(1)?.exerciseId ?: "squat",
+                        minutes = mins, kcal = Routine.kcal(items, p.weightKg)))
+                }
+                val trend = if (Nutrition.isLosing(p)) 0.07f else 0f
+                _weights.add(WeightEntry(personId = p.id, timeMillis = Dates.at(day, 7, 15),
+                    kg = ((p.weightKg + d * trend + (rnd.nextFloat() - 0.5f) * 0.4f) * 10).roundToInt() / 10f))
+            }
+            if (d % 3 == 1) _expenses.add(Expense(timeMillis = Dates.at(day, 10), amountBdt = 1200 + rnd.nextInt(9) * 100, label = "Bazaar run", category = "groceries"))
+            if (d % 4 == 2) _expenses.add(Expense(timeMillis = Dates.at(day, 21), amountBdt = 600 + rnd.nextInt(6) * 100, label = "Dinner out", category = "eating_out"))
+        }
+        changed()
+        return true
+    }
+}

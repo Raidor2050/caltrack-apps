@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">CalTrack</string>
+    <string name="widget_desc">Today\'s calories and water, with quick add</string>
+</resources>

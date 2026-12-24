@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:padding="14dp" android:background="@drawable/widget_bg">
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/w_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:textColor="#FF6E6A7C" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:text="Raiyan · today" />
+        <TextView android:id="@+id/w_switch" android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:textColor="#FFFF6B4A" android:textSize="12sp" android:fontFamily="sans-serif-medium" android:paddingStart="8dp" android:maxLines="1" android:text="Afra" />
+    </LinearLayout>
+    <TextView android:id="@+id/w_kcal" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp"
+        android:textColor="#FF1D1B2C" android:textSize="26sp" android:fontFamily="sans-serif-black" android:text="1,200 kcal left" />
+    <ProgressBar android:id="@+id/w_kcal_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="8dp"
+        android:layout_marginTop="6dp" android:max="1000" android:progress="300" android:progressDrawable="@drawable/widget_bar_kcal" />
+    <TextView android:id="@+id/w_water" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="8dp"
+        android:textColor="#FF1D1B2C" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:text="💧 750 / 2,250 ml" />
+    <ProgressBar android:id="@+id/w_water_bar" style="@android:style/Widget.ProgressBar.Horizontal" android:layout_width="match_parent" android:layout_height="6dp"
+        android:layout_marginTop="4dp" android:max="1000" android:progress="300" android:progressDrawable="@drawable/widget_bar_water" />
+    <TextView android:id="@+id/w_next" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="8dp"
+        android:textColor="#FF6E6A7C" android:textSize="12sp" android:maxLines="2" android:ellipsize="end" android:text="Next: a glass of water by 3:30 PM" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="horizontal" android:layout_marginTop="8dp">
+        <TextView android:id="@+id/w_add_water" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center"
+            android:background="@drawable/widget_btn_water" android:textColor="#FFFFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:text="+250 ml" />
+        <View android:layout_width="8dp" android:layout_height="1dp" />
+        <TextView android:id="@+id/w_log" android:layout_width="0dp" android:layout_weight="1" android:layout_height="40dp" android:gravity="center"
+            android:background="@drawable/widget_btn" android:textColor="#FFFFFFFF" android:textSize="14sp" android:fontFamily="sans-serif-medium" android:text="📷 Log meal" />
+    </LinearLayout>
+</LinearLayout>
