@@ -110,6 +110,10 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
     private val aiCard = Card.tinted(a, p.plum, 0.10f)
     private val saveBtn = PrimaryButton(a, "Save meal", IconKind.CHECK, p.coral)
     private val priceField = field(a, "Price", number = true)
+    // Search state (declared before init: init renders the first results).
+    private val hitCache = HashMap<String, List<Hit>>()
+    private var searchGen = 0
+    private val searchRun = Runnable { startSearch() }
 
     init {
         val s = scaffold(a, "Log a meal", "Pick what's on the plate, then set the portion", back = true)
@@ -267,9 +271,6 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
     // ---------- search ----------
     /** One result row, worked out off the main thread. */
     private class Hit(val food: Food, val warn: Boolean, val caption: String)
-    private val hitCache = HashMap<String, List<Hit>>()
-    private var searchGen = 0
-    private val searchRun = Runnable { startSearch() }
 
     private companion object {
         val SPACES = Regex("\\s+")

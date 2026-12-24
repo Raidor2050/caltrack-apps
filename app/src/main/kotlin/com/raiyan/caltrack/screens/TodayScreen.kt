@@ -177,6 +177,7 @@ object TodayScreen {
         c.add(tipCard, 16)
 
         var first = true
+        var goalsSig: String? = null; var nextSig: String? = null; var mealsSig: String? = null
         s.root.bindStore {
             val pr = Store.activePerson
             val mine = pr.id == com.raiyan.caltrack.Flavor.ME
@@ -254,24 +255,36 @@ object TodayScreen {
             val vis = if (mine) View.VISIBLE else View.GONE
             nextTitle.visibility = vis; nextScroll.visibility = vis; addW.visibility = vis; go.visibility = vis
 
-            // Goals
-            goalsCard.clear()
+            // Goals, suggestions and meals are rebuilt only when what they show changed (a water tap keeps them).
             val gl = Goals.forPerson(pr.id) + Goals.shared()
+            val gSig = guard("goal sig") { "${pr.id}|$mine|" + gl.take(3).joinToString(";") { g -> g.toJson().toString() + Goals.progress(g) } } ?: ""
+            if (gSig != goalsSig || gSig.isEmpty()) { goalsSig = gSig
+            goalsCard.clear()
             if (gl.isEmpty()) {
                 goalsCard.addView(text(a, TextStyle.BODY, p.inkSoft, if (mine) "No goals yet. Set one, like working out 3 times a week." else "${pr.name} hasn't set goals yet."))
                 if (mine) goalsCard.addView(PrimaryButton(a, "Set a goal", IconKind.PLUS, p.mint, tonal = true).apply { onClick = { a.openGoals() } },
                     LinearLayout.LayoutParams(-1, dp(a, 44)).apply { topMargin = dp(a, 10) })
             }
             gl.take(3).forEach { g -> guard("goal row") { goalsCard.addView(GoalsScreen.row(a, g), lpMatch(4, a)) } }
+            }
 
             // Up next cards
-            nextRow.clear()
-            sugg.take(5).forEach { sg -> guard("suggestion") { nextRow.addView(suggestionCard(a, sg, pip), LinearLayout.LayoutParams(dp(a, 230), -2).apply { marginEnd = dp(a, 10) }) } }
-            if (first) nextRow.staggerIn(50)
+            val nSig = "${pr.id}|" + sugg.take(5).joinToString(";") { "${it.kind}|${it.title}|${it.detail}|${it.whenLabel}|${it.ml}|${it.foodId}|${it.recipeId}" }
+            if (nSig != nextSig) {
+                nextSig = nSig
+                nextRow.clear()
+                sugg.take(5).forEach { sg -> guard("suggestion") { nextRow.addView(suggestionCard(a, sg, pip), LinearLayout.LayoutParams(dp(a, 230), -2).apply { marginEnd = dp(a, 10) }) } }
+                if (first) nextRow.staggerIn(50)
+            }
 
             // Meals
-            mealsCol.clear()
-            MealType.values().forEach { m -> guard("meal card") { mealsCol.add(mealCard(a, pr, m, mine), 8) } }
+            val mSig = "${pr.id}|$mine|${Store.settings.use24h}|" + Store.entriesFor(pr.id, today).joinToString(";") { "${it.id}:${it.kcal}:${it.meal}:${it.name}:${it.photoPaths.size}" } +
+                "|" + Store.planFor(today).joinToString(";") { "${it.id}:${it.recipeId}:${it.cooked}:${it.personIds}" } + "|" + pr.hashCode()
+            if (mSig != mealsSig) {
+                mealsSig = mSig
+                mealsCol.clear()
+                MealType.values().forEach { m -> guard("meal card") { mealsCol.add(mealCard(a, pr, m, mine), 8) } }
+            }
 
             // Water + move
             glass.setLevel(frac(t.waterMl.toFloat(), waterT.toFloat()).coerceIn(0f, 1f))

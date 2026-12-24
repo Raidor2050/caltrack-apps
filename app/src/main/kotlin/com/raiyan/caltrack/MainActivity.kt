@@ -30,7 +30,7 @@ class MainActivity : Activity() {
         Store.init(this)
         Motion.sync(this)
         EdgeToEdge.setup(this)
-        val root = FrameLayout(this).apply { setBackgroundColor(Theme.c(this@MainActivity).bg) }
+        val root = FrameLayout(this)
         val content = FrameLayout(this)
         root.addView(content, FrameLayout.LayoutParams(-1, -1))
         nav = Navigator(content)
@@ -45,6 +45,8 @@ class MainActivity : Activity() {
         bottom.onCenter = { LogFlow.openChooser(this) }
         nav.onChange = { bottom.animate().translationY(if (nav.canPop) bottom.height.toFloat() * 1.3f else 0f).setDuration(240).start() }
         setContentView(root)
+        // One background under the screens: the window's, in the app colour (no extra full-screen layer in the root).
+        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Theme.c(this).bg))
         if (!Store.settings.onboarded) {
             bottom.visibility = android.view.View.GONE
             nav.replaceRoot(Onboarding.build(this) {

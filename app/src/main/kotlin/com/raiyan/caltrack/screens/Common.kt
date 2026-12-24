@@ -62,7 +62,7 @@ fun View.bindStore(refresh: () -> Unit) {
         seen = Store.version; at = t0
         runCatching(refresh).onFailure { android.util.Log.e("CalTrack", "screen refresh failed", it) }
         val ms = android.os.SystemClock.uptimeMillis() - t0
-        if (ms > 32) android.util.Log.w("CalTrack", "slow refresh ${ms}ms in ${view.javaClass.simpleName}")
+        if (ms > 32) android.util.Log.w("CalTrack", "slow refresh ${ms}ms in ${refresh.javaClass.name.substringAfterLast('.').substringBefore('$')}")
     }
     val tick = Runnable { runNow(force = false) }
     val l: () -> Unit = { if (!queued && view.isAttachedToWindow) { queued = true; view.postOnAnimation(tick) } }

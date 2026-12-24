@@ -232,7 +232,10 @@ for pair in "$PR:raiyan" "$PA:afra"; do
   allow_dialogs; sleep 2
   for t in Today Plan Insights Move; do
     tap "^$t\$" 0 >/dev/null || { scroll_top; tap "^$t\$" 0 >/dev/null; } || true
-    sleep 1.5; adb shell dumpsys gfxinfo "$pkg" reset >/dev/null 2>&1
+    sleep 1.5
+    # Plan: generate a week first (runs in the background) so there is something to scroll
+    [ "$t" = Plan ] && { tap '^(Plan our week|Re-plan the week)$' 0 >/dev/null && sleep 5; scroll_top; }
+    adb shell dumpsys gfxinfo "$pkg" reset >/dev/null 2>&1
     for _ in 1 2 3; do adb shell input swipe $((SW / 2)) $((SH * 75 / 100)) $((SW / 2)) $((SH * 25 / 100)) 300; sleep 0.7; done
     for _ in 1 2; do adb shell input swipe $((SW / 2)) $((SH * 25 / 100)) $((SW / 2)) $((SH * 75 / 100)) 300; sleep 0.7; done
     gfx "$pkg" "$who-$t"
