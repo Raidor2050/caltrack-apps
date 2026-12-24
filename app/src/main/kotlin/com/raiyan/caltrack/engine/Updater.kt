@@ -192,3 +192,58 @@ class UpdateReceiver : BroadcastReceiver() {
         }
     }
 }
+
+
+/** Background update check a few times a day: posts one notification per new version (tap opens App updates). */
+object UpdateNotifier {
+    const val JOB_ID = 7110
+    const val OPEN_UPDATES = "updates"
+    private const val CH = "updates"
+    private const val PREFS = "caltrack_update"
+
+    fun schedule(ctx: Context) {
+        try {
+            val js = ctx.getSystemService(android.app.job.JobScheduler::class.java) ?: return
+            if (js.allPendingJobs.any { it.id == JOB_ID }) return
+            js.schedule(android.app.job.JobInfo.Builder(JOB_ID, android.content.ComponentName(ctx, UpdateJob::class.java))
+                .setRequiredNetworkType(android.app.job.JobInfo.NETWORK_TYPE_ANY)
+                .setPeriodic(6 * 3600_000L).setPersisted(true).build())
+        } catch (_: Throwable) {}
+    }
+
+    /** Called with a newer release: notifies once per version. */
+    fun announce(ctx: Context, rel: Updater.Release) {
+        try {
+            val sp = ctx.getSharedPreferences(PREFS, 0)
+            if (sp.getInt("announced", 0) >= rel.versionCode) return
+            if (!Reminders.canPost(ctx)) return
+            val nm = ctx.getSystemService(android.app.NotificationManager::class.java) ?: return
+            if (nm.getNotificationChannel(CH) == null)
+                nm.createNotificationChannel(android.app.NotificationChannel(CH, "App updates", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                    .apply { description = "When a new CalTrack version is ready" })
+            val launch = (ctx.packageManager.getLaunchIntentForPackage(ctx.packageName) ?: return)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(Reminders.EXTRA_OPEN, OPEN_UPDATES)
+            val pi = PendingIntent.getActivity(ctx, 7110, launch, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            val text = (if (rel.notes.isNotBlank()) rel.notes + " " else "") + "Tap to update."
+            val n = android.app.Notification.Builder(ctx, CH).setSmallIcon(com.raiyan.caltrack.R.drawable.ic_notify)
+                .setContentTitle("CalTrack ${rel.versionName} is ready ⬆️").setContentText(text)
+                .setStyle(android.app.Notification.BigTextStyle().bigText(text)).setContentIntent(pi).setAutoCancel(true)
+                .setColor(0xFF2BB3A3.toInt()).build()
+            nm.notify(7110, n)
+            sp.edit().putInt("announced", rel.versionCode).apply()
+        } catch (_: Throwable) {}
+    }
+}
+
+class UpdateJob : android.app.job.JobService() {
+    override fun onStartJob(params: android.app.job.JobParameters): Boolean {
+        return try {
+            Updater.check(applicationContext) { rel, _ ->
+                runCatching { if (rel != null) UpdateNotifier.announce(applicationContext, rel) }
+                jobFinished(params, false)
+            }
+            true
+        } catch (_: Throwable) { false }
+    }
+    override fun onStopJob(params: android.app.job.JobParameters) = true
+}

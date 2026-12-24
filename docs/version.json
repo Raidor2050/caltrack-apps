@@ -15,22 +15,22 @@
   },
   "v2": {
     "raiyan": {
-      "versionCode": 8,
-      "versionName": "1.3.3",
-      "file": "CalTrack-Raiyan-1.3.3.ctu",
-      "sha256": "0475d286b2f603c0f8b869482e7c2d614140af309086ca24bdf309d40ee953da",
-      "apkSha256": "bf9583b964dfee78012ced57f0725f916b1af02ee119e7643614e08670370b7e",
+      "versionCode": 9,
+      "versionName": "1.3.4",
+      "file": "CalTrack-Raiyan-1.3.4.ctu",
+      "sha256": "30ec94b004d5003cdebd390d041ddea73cf1cbeb0340ade874a15f1c566243b2",
+      "apkSha256": "8d06ca6089e18237ae83703ed8d9acdc2fc135cafa2211bc5caf7ff63b5921d8",
       "size": 1488142,
-      "notes": "Better Samsung Health and Google Fit reading: steps fall back to raw records, clearer help and errors, refresh every 5 minutes."
+      "notes": "Finds Samsung Health and Google Fit properly, shows which apps shared data, and tells you when an update is ready."
     },
     "afra": {
-      "versionCode": 8,
-      "versionName": "1.3.3",
-      "file": "CalTrack-Afra-1.3.3.ctu",
-      "sha256": "da42f30c9e690a1e353e48b1033d12ff8f240780a2f9985c8b1fc16378f14988",
-      "apkSha256": "e5a8e4b6f63f8c56b770671e636accea485611a76c6e5e09c9660236869c143c",
+      "versionCode": 9,
+      "versionName": "1.3.4",
+      "file": "CalTrack-Afra-1.3.4.ctu",
+      "sha256": "e64b997e723a32a1cfcc92d6c017cfe0f9523cd3bb795c3b2e879217b69444bb",
+      "apkSha256": "42ea45a2a5b190dde9330abbf673b43ceef8052a622a8b40dc32422cfd651dd5",
       "size": 1488142,
-      "notes": "Better Samsung Health and Google Fit reading: steps fall back to raw records, clearer help and errors, refresh every 5 minutes."
+      "notes": "Finds Samsung Health and Google Fit properly, shows which apps shared data, and tells you when an update is ready."
     }
   }
 }

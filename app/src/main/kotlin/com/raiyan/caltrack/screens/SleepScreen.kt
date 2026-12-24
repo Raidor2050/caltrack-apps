@@ -180,6 +180,10 @@ object SleepScreen {
         if (last > 0L) card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Last checked ${clockLabel(last)}" + if (sum.isNotEmpty()) " · $sum" else ""), lpMatch(4, a))
         val err = Health.lastError(a)
         if (err.isNotEmpty()) card.addView(text(a, TextStyle.CAPTION, p.coral, "Health Connect said: $err"), lpMatch(6, a))
+        val srcs = Health.lastSources(a)
+        val nPerm = Health.granted(a).size
+        card.addView(text(a, TextStyle.CAPTION, p.inkSoft,
+            "Access: $nPerm of 5 kinds allowed · " + (if (srcs.isEmpty()) "no app has shared data into Health Connect yet" else "data from $srcs")), lpMatch(6, a))
         if (Health.lastEmpty(a) || (st == null || st.steps == 0)) {
             card.addView(text(a, TextStyle.CAPTION, p.ink, HealthOffer.HOW_TO_SHARE), lpMatch(8, a))
             val sh = text(a, TextStyle.BODY_STRONG, p.plum, "Open Samsung Health →").apply { setPadding(0, dp(a, 10), 0, dp(a, 2)) }

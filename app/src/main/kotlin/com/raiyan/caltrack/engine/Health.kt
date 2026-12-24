@@ -48,6 +48,13 @@ object Health {
     fun lastEmpty(ctx: Context): Boolean = sp(ctx).getBoolean("empty", false)
     /** The last error Health Connect gave (empty when the last read worked). */
     fun lastError(ctx: Context): String = sp(ctx).getString("error", "") ?: ""
+    /** Apps whose data Health Connect gave us on the last read, as friendly names. */
+    fun lastSources(ctx: Context): String = sp(ctx).getString("sources", "") ?: ""
+    fun sourceName(pkg: String): String = when (pkg) {
+        "com.sec.android.app.shealth" -> "Samsung Health"; "com.google.android.apps.fitness" -> "Google Fit"
+        "com.google.android.apps.healthdata", "com.android.healthconnect.controller" -> "Health Connect"
+        else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
+    }
     /** Opens Samsung Health, where its Health Connect sharing is switched on. */
     fun openSamsungHealth(a: Activity): Boolean = runCatching {
         val i = a.packageManager.getLaunchIntentForPackage("com.sec.android.app.shealth") ?: return false
@@ -88,9 +95,10 @@ object Health {
         val perms = granted(app)
         runCatching {
             exec.execute {
-                Hc.lastError = null
+                Hc.lastError = null; Hc.sources.clear()
                 val r = runCatching { Hc.readAll(app, me, kg, perms, now) }.getOrNull()
-                runCatching { sp(app).edit().putString("error", Hc.lastError ?: "").apply() }
+                runCatching { sp(app).edit().putString("error", Hc.lastError ?: "")
+                    .putString("sources", Hc.sources.map { sourceName(it) }.distinct().sorted().joinToString(", ")).apply() }
                 if (r == null) runCatching { sp(app).edit().putLong("lastRead", 0L).apply() }   // try again on the next open
                 main.post {
                     running = false
@@ -133,6 +141,7 @@ object Health {
 private object Hc {
     private val direct = java.util.concurrent.Executor { it.run() }
     @Volatile var lastError: String? = null
+    val sources: MutableSet<String> = java.util.Collections.synchronizedSet(HashSet())
 
     /** Steps per local day from the raw records, when the aggregate comes back empty (for example when the source app
      *  isn't in Health Connect's priority list yet). Per day, the source with the most steps wins, so a phone and a
@@ -169,6 +178,7 @@ private object Hc {
             if (!latch.await(20, java.util.concurrent.TimeUnit.SECONDS)) break
             val r = res ?: break
             out.addAll(r.records)
+            runCatching { r.records.forEach { rec -> rec.metadata.dataOrigin.packageName?.let { sources.add(it) } } }
             token = r.nextPageToken
         } while (token != -1L && ++pages < 10)
         return out

@@ -135,6 +135,7 @@ class MainActivity : Activity() {
                         "log" -> LogFlow.openChooser(this)
                         "move" -> showTab(3)
                         "fast" -> openFast()
+                        com.raiyan.caltrack.engine.UpdateNotifier.OPEN_UPDATES -> openProfiles()
                         com.raiyan.caltrack.engine.Reminders.OPEN_TODO -> openTodo(TodoScreen.MINE)
                         com.raiyan.caltrack.engine.Reminders.OPEN_TODO_SHARED -> openTodo(TodoScreen.TOGETHER)
                     }
@@ -405,6 +406,7 @@ class MainActivity : Activity() {
     }
 
     private fun dailyUpdateCheck() {
+        runCatching { com.raiyan.caltrack.engine.UpdateNotifier.schedule(this) }
         val u = com.raiyan.caltrack.engine.Updater
         if (System.currentTimeMillis() - u.lastCheck(this) < 20 * 3600_000L) return
         u.check(this) { rel, _ ->
