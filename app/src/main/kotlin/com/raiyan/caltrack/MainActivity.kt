@@ -135,6 +135,7 @@ class MainActivity : Activity() {
                         "log" -> LogFlow.openChooser(this)
                         "move" -> showTab(3)
                         "fast" -> openFast()
+                        com.raiyan.caltrack.engine.UpdateNotifier.OPEN_UPDATES -> openProfiles()
                         com.raiyan.caltrack.engine.Reminders.OPEN_TODO -> openTodo(TodoScreen.MINE)
                         com.raiyan.caltrack.engine.Reminders.OPEN_TODO_SHARED -> openTodo(TodoScreen.TOGETHER)
                     }
@@ -242,7 +243,10 @@ class MainActivity : Activity() {
         val h = com.raiyan.caltrack.engine.Health
         val n = h.granted(this).size
         if (n == 0) {
-            Snack.show(this, "Not connected. You can connect any time from the Sleep screen.", "🌙")
+            // Some phones answer the request without showing Health Connect's screen: offer CalTrack's page in Health Connect instead.
+            Snack.show(this, "Not connected yet. Turn CalTrack on in Health Connect.", "🌙", "Open") {
+                if (!h.openSettings(this)) Snack.show(this, "Open Settings → Health Connect → App permissions → CalTrack", "⚙️")
+            }
             return
         }
         Snack.show(this, "Connected. Reading your health data…", "⌚", 1800L)
@@ -402,6 +406,7 @@ class MainActivity : Activity() {
     }
 
     private fun dailyUpdateCheck() {
+        runCatching { com.raiyan.caltrack.engine.UpdateNotifier.schedule(this) }
         val u = com.raiyan.caltrack.engine.Updater
         if (System.currentTimeMillis() - u.lastCheck(this) < 20 * 3600_000L) return
         u.check(this) { rel, _ ->

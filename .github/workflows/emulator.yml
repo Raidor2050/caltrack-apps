@@ -47,8 +47,7 @@ jobs:
       - name: JVM tests
         run: ./tools/test.sh
       - name: Build both APKs
-        env:
-          CALTRACK_SYNC_KEY: ${{ secrets.CALTRACK_SYNC_KEY }}
+        # Throwaway keys on purpose: these test APKs are downloadable, so they must never carry the real sync key.
         run: ./build.sh
       - name: Enable KVM
         run: |
@@ -72,9 +71,7 @@ jobs:
         if: always()
         with:
           name: emulator-full
-          path: |
-            emu-out/
-            build/CalTrack-*.apk
+          path: emu-out/
 
   # 1.3 downloads an encrypted 1.3.1 over https, unlocks and checks it, and installs it; a tampered file is refused.
   update:

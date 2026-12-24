@@ -1,0 +1,62 @@
+name: Release
+# Run from the Actions tab: "Release" → Run workflow, with a short patch note.
+# Bump android:versionCode / versionName in app/src/main/AndroidManifest.xml and add a CHANGELOG.md entry first.
+# Needs these repository secrets (Settings → Secrets and variables → Actions):
+#   CALTRACK_KEYSTORE_B64       the release keystore, base64
+#   CALTRACK_KEYSTORE_PASSWORD  its password
+#   CALTRACK_SYNC_KEY           the sync key both apps share
+#   CALTRACK_UPDATE_KEY         the key that encrypts update files
+# Only encrypted update files are committed. The plain APKs contain the sync key and are never uploaded.
+on:
+  workflow_dispatch:
+    inputs:
+      notes:
+        description: "Patch note shown in the app's update screen"
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Set up toolchain
+        run: |
+          ./tools/setup-toolchain.sh
+          python3 -m pip install --quiet cryptography 2>/dev/null || python3 -m pip install --quiet --break-system-packages cryptography
+      - name: Check the secrets are there
+        env:
+          KS: ${{ secrets.CALTRACK_KEYSTORE_B64 }}
+          PW: ${{ secrets.CALTRACK_KEYSTORE_PASSWORD }}
+          SK: ${{ secrets.CALTRACK_SYNC_KEY }}
+          UK: ${{ secrets.CALTRACK_UPDATE_KEY }}
+        run: |
+          for v in KS PW SK UK; do [ -n "${!v}" ] || { echo "Missing secret for $v (see the comment at the top of release.yml)"; exit 1; }; done
+      - name: Build, encrypt, write the feed
+        env:
+          KS: ${{ secrets.CALTRACK_KEYSTORE_B64 }}
+          PW: ${{ secrets.CALTRACK_KEYSTORE_PASSWORD }}
+          CALTRACK_SYNC_KEY: ${{ secrets.CALTRACK_SYNC_KEY }}
+          CALTRACK_UPDATE_KEY: ${{ secrets.CALTRACK_UPDATE_KEY }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          S="$RUNNER_TEMP/signing"; mkdir -p "$S"; chmod 700 "$S"
+          printf %s "$KS" | base64 -d > "$S/release.jks"
+          printf %s "$PW" > "$S/pass.txt"
+          RELEASE_KEYSTORE="$S/release.jks" RELEASE_PASS_FILE="$S/pass.txt" bash tools/release.sh "$NOTES"
+          shred -u "$S/release.jks" "$S/pass.txt" 2>/dev/null || true
+      - name: Commit the encrypted update
+        run: |
+          git config user.name "CalTrack release"; git config user.email "release@caltrack.invalid"
+          git add docs/*.ctu docs/version.json version.json
+          git status --short
+          if git ls-files | grep -qE '\.apk$'; then echo "refusing: an APK is tracked"; exit 1; fi
+          VN=$(python3 -c 'import json;print(json.load(open("docs/version.json"))["v2"]["raiyan"]["versionName"])')
+          git commit -m "Release $VN (encrypted update)"
+          git push origin HEAD:main
