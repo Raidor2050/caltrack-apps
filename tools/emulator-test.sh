@@ -62,11 +62,14 @@ tap() {
   for ((i = 0; i <= tries; i++)); do
     dump
     if xy=$(find_node "$pat"); then adb shell input tap $xy; sleep 1.2; return 0; fi
-    adb shell input swipe 540 1700 540 700 350; sleep 0.8
+    swipe_up; sleep 0.8
   done
   log "no element matching /$pat/"; show "$pat"; screen_text | grep -q "isn't responding" && anr_dump "notfound"; return 1
 }
-scroll_top() { for _ in 1 2 3 4; do adb shell input swipe 540 600 540 1800 250; done; sleep 0.5; }
+SW=1080; SH=1920
+screen_size() { local s; s=$(adb shell wm size 2>/dev/null | grep -oE '[0-9]+x[0-9]+' | tail -1); [ -n "$s" ] && { SW=${s%x*}; SH=${s#*x}; }; log "screen ${SW}x${SH}"; }
+swipe_up() { adb shell input swipe $((SW / 2)) $((SH * 72 / 100)) $((SW / 2)) $((SH * 30 / 100)) 400; sleep 0.6; }
+scroll_top() { for _ in 1 2 3 4; do adb shell input swipe $((SW / 2)) $((SH * 25 / 100)) $((SW / 2)) $((SH * 80 / 100)) 250; done; sleep 0.5; }
 allow_dialogs() { for _ in 1 2; do dump; xy=$(find_node '^(Allow|ALLOW|While using the app)$') && { adb shell input tap $xy; sleep 1; }; done; true; }
 launch() { adb shell am force-stop "$1"; adb shell am start -W -n "$1/com.raiyan.caltrack.MainActivity" >/dev/null 2>&1 || adb shell monkey -p "$1" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1; sleep 4; allow_dialogs; }
 alive() { adb shell pidof "$1" >/dev/null 2>&1; }
@@ -107,7 +110,7 @@ onboard() {
     if xy=$(find_node '^(Start|Get started|Let.s go|Done|Finish)$'); then adb shell input tap $xy
     elif xy=$(find_node '^(Next|Continue)$'); then adb shell input tap $xy
     elif xy=$(find_node '^Skip$'); then adb shell input tap $xy
-    else adb shell input swipe 540 1700 540 700 300; fi
+    else swipe_up; fi
     sleep 1.5
     alive "$pkg" || { fail "$who died during setup"; return 1; }
   done
@@ -125,7 +128,7 @@ adb wait-for-device
 until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do sleep 2; done
 # let the freshly booted emulator settle (Play services etc.) so boot-time ANRs aren't blamed on the app
 for i in $(seq 1 24); do L=$(adb shell cat /proc/loadavg | cut -d' ' -f1); log "load $L"; awk "BEGIN{exit !($L < 4)}" && break; sleep 10; done
-adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; screen_size
 adb shell input keyevent 3; sleep 2; adb logcat -c
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
@@ -143,7 +146,7 @@ if [ "$MODE" = repro121 ]; then
   alive $PR || log "Raiyan's app died after 'Create a pairing code'"
   [ -n "$CODE" ] || { CODE=ABCD-EFGH-JKMN-PQRS; log "no code on screen (app crashed?): Afra joins with $CODE instead"; }
   launch $PA; onboard $PA afra; open_profiles; shot a1-profiles
-  for i in 1 2 3 4 5 6; do dump; xy=$(find_node "code" android.widget.EditText) && break; xy=$(find_node "^" android.widget.EditText | tail -1) && [ -n "$xy" ] && has "Pair with this code" && break; xy=""; adb shell input swipe 540 1700 540 900 300; sleep 0.8; done
+  for i in 1 2 3 4 5 6; do dump; xy=$(find_node "code" android.widget.EditText) && break; xy=$(find_node "^" android.widget.EditText | tail -1) && [ -n "$xy" ] && has "Pair with this code" && break; xy=""; swipe_up; sleep 0.8; done
   if [ -n "${xy:-}" ] && [ -n "$CODE" ]; then adb shell input tap $xy; sleep 0.5; adb shell input text "$CODE"; adb shell input keyevent 111; sleep 0.8
     tap 'Pair with this code|^Join$' 3 || fail "no Join button"
   else fail "couldn't find the code field or the code"; fi
@@ -178,17 +181,17 @@ done
 # second round so each app has read the other's freshly published snapshot
 for pair in "$PR:raiyan:Afra" "$PA:afra:Raiyan"; do
   IFS=: read -r pkg who partner <<<"$pair"
-  launch "$pkg"; open_profiles; tap 'Sync now' 8; sleep 20
+  launch "$pkg"; onboard "$pkg" "$who"; open_profiles; tap 'Sync now' 8; sleep 20
   scroll_top; ok=0
   for i in 1 2 3 4 5 6 7 8; do dump "$who-syncline-$i"
     if screen_text | grep -Eiq "Last synced|$partner.s data synced"; then ok=1; screen_text | grep -Ei "synced" | head -2; break; fi
-    adb shell input swipe 540 1600 540 900 300; sleep 0.8; done
+    swipe_up; sleep 0.8; done
   shot "$who-syncline"
   [ $ok = 1 ] && log "$who shows $partner's sync line" || fail "$who: no sync line for $partner"
 done
 # nudge: Raiyan -> Afra "I love you" (Afra's app in the background; its nudge job is forced to run)
 adb shell input keyevent 3
-launch $PR; scroll_top
+launch $PR; onboard $PR raiyan; scroll_top
 if tap '^Send Afra I love you$|^❤️ +I love you$' 8; then sleep 3; shot raiyan-nudge-sent; show "after love"
 else fail "raiyan: no 'I love you' button"; fi
 adb shell input keyevent 3
