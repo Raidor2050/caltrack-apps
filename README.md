@@ -39,3 +39,6 @@ Release builds: `RELEASE_KEYSTORE=… RELEASE_PASS_FILE=… SYNC_KEY_FILE=… UP
 
 ## Credits
 Nutrition values are estimates based on USDA FoodData Central and the Food Composition Table for Bangladesh (INFS); prices are rough Dhaka estimates. Exercise calories use the Compendium of Physical Activities. Feature ideas were inspired by OpenNutriTracker, Fud AI, FitBook and Shui; no code was copied. General guidance only, not medical advice.
+
+## Working on it together
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the ground rules, the build/test loop and how to release, [CHANGELOG.md](CHANGELOG.md) for patch notes and [DEVLOG.md](DEVLOG.md) for the shared dev log.
