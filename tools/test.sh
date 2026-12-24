@@ -32,17 +32,24 @@ KT
   fi
 fi
 
+# R class (engine code may reference R.drawable.*), generated the same way build.sh does it
+AAPT2="${AAPT2:-aapt2}"; mkdir -p "$TB/gen" "$TB/rclasses"
+sed -e "s/@APP_LABEL@/CalTrack/g" -e "s/@APP_ID@/com.raiyan.caltrack.$ME/g" -e "s/@ICON@/ic_launcher_$ME/g" app/src/main/AndroidManifest.xml > "$TB/AndroidManifest.xml"
+"$AAPT2" compile --dir app/src/main/res -o "$TB/res.zip" 2>&1 | grep -v '^warn' || true
+"$AAPT2" link -I "$ANDROID_JAR" --manifest "$TB/AndroidManifest.xml" --rename-manifest-package "com.raiyan.caltrack.$ME" --java "$TB/gen" \
+   --min-sdk-version 26 --target-sdk-version 34 -o "$TB/base.apk" "$TB/res.zip" 2>&1 | grep -v '^warn' || true
+javac -nowarn --release 8 -cp "$ANDROID_JAR" -d "$TB/rclasses" $(find "$TB/gen" -name '*.java') 2>&1 | grep -v -e JAVA_TOOL -e 'warning:' || true
 SRCS=$(find app/src/main/kotlin/com/raiyan/caltrack/engine app/src/main/kotlin/com/raiyan/caltrack/data -name '*.kt')
 TESTS=$(find app/src/test/kotlin -name '*.kt')
 CP=$(ls "$KOTLIN_LIBS"/*.jar | tr '\n' ':')
 echo "== compile (engine + data + tests, flavor $ME)"
 java -Xmx3g -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-reflect -no-stdlib -nowarn -jvm-target 1.8 \
-  -cp "$ANDROID_JAR:$STDLIB:$LIB/junit-4.13.2.jar:$LIB/hamcrest-core-1.3.jar" -d "$TB/classes" \
+  -cp "$ANDROID_JAR:$STDLIB:$TB/rclasses:$LIB/junit-4.13.2.jar:$LIB/hamcrest-core-1.3.jar" -d "$TB/classes" \
   "$TB/src/"*.kt $SRCS $TESTS 2>&1 | grep -v JAVA_TOOL_OPTIONS || true
 CLASSES=$(cd "$TB/classes" && find . -path '*/test/*' -o -name '*Test.class' | grep -E 'Test\.class$' | grep -v '\$' | sed 's|^\./||; s|\.class$||; s|/|.|g' | sort)
 [ -n "$CLASSES" ] || { echo "compile failed (no test classes)"; exit 1; }
 echo "== run: $(echo $CLASSES | wc -w) test classes"
 # The test classes go first; android.jar after the JDK so java.* comes from the JDK.
-java -Duser.timezone="${TEST_TZ:-Asia/Dhaka}" -cp "$TB/classes:$STDLIB:$LIB/junit-4.13.2.jar:$LIB/hamcrest-core-1.3.jar:$ANDROID_JAR" \
+java -Duser.timezone="${TEST_TZ:-Asia/Dhaka}" -cp "$TB/classes:$TB/rclasses:$STDLIB:$LIB/junit-4.13.2.jar:$LIB/hamcrest-core-1.3.jar:$ANDROID_JAR" \
   org.junit.runner.JUnitCore $CLASSES 2>&1 | grep -v JAVA_TOOL_OPTIONS | tee "$TB/results.txt"
 grep -q '^OK (' "$TB/results.txt"

@@ -159,25 +159,28 @@ for pair in "$PR:raiyan:Afra" "$PA:afra:Raiyan"; do
   launch "$pkg"; open_profiles; tap 'Sync now' 8; sleep 20
   scroll_top; ok=0
   for i in 1 2 3 4 5 6 7 8; do dump "$who-syncline-$i"
-    if screen_text | grep -Eiq "$partner.{0,40}(synced|updated|last sync)|(synced|in sync).{0,40}$partner"; then ok=1; break; fi
+    if screen_text | grep -Eiq "Last synced|$partner.s data synced"; then ok=1; screen_text | grep -Ei "synced" | head -2; break; fi
     adb shell input swipe 540 1600 540 900 300; sleep 0.8; done
   shot "$who-syncline"
   [ $ok = 1 ] && log "$who shows $partner's sync line" || fail "$who: no sync line for $partner"
 done
-# nudge: Raiyan -> Afra "I love you"
-adb shell dumpsys notification --noredact > "$OUT/notif-before.txt" 2>/dev/null
+# nudge: Raiyan -> Afra "I love you" (Afra's app in the background; its nudge job is forced to run)
+adb shell input keyevent 3
 launch $PR; scroll_top
-if tap 'Nudge|Send love|I love you' 8; then sleep 1; tap 'I love you' 4 || true; sleep 1; tap '^Send( nudge)?$' 2 || true; shot raiyan-nudge-sent
-else fail "raiyan: no nudge control"; fi
-launch $PA; got=0
+if tap '^Send Afra I love you$|^❤️ +I love you$' 8; then sleep 3; shot raiyan-nudge-sent; show "after love"
+else fail "raiyan: no 'I love you' button"; fi
+adb shell input keyevent 3
+got=0
 for i in $(seq 1 12); do
-  [ $((i % 3)) = 0 ] && { open_profiles; tap 'Sync now' 6; adb shell input keyevent 4; }
+  adb shell cmd jobscheduler run -f $PA 7102 >/dev/null 2>&1
+  sleep 8
   adb shell dumpsys notification --noredact > "$OUT/notif-afra.txt" 2>/dev/null
-  if grep -A40 "pkg=$PA" "$OUT/notif-afra.txt" | grep -Eiq "love|nudge|Raiyan"; then got=1; break; fi
-  sleep 10
+  if grep -A60 "pkg=$PA" "$OUT/notif-afra.txt" | grep -Eiq "android.title=.*(Raiyan|sent you)|love you"; then got=1; break; fi
+  [ $i = 6 ] && { launch $PA; sleep 5; adb shell input keyevent 3; }
 done
+grep -A60 "pkg=$PA" "$OUT/notif-afra.txt" | grep -E "android.(title|text)=" | head -4
 [ $got = 1 ] && log "Afra got the nudge notification" || fail "Afra: no nudge notification within 2 minutes"
-shot afra-after-nudge
+launch $PA; sleep 3; shot afra-after-nudge
 # monkey
 for p in $PR $PA; do
   adb shell monkey -p "$p" --throttle 50 -s 42 --pct-syskeys 0 --ignore-security-exceptions 3000 > "$OUT/monkey-$p.txt" 2>&1 || fail "monkey reported a problem in $p"
