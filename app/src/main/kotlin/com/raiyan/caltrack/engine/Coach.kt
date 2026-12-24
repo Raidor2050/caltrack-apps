@@ -31,8 +31,24 @@ data class Suggestion(
 /** What to drink / eat / do next. Kind wording, never shaming. */
 object Coach {
 
-    /** Uses Store's in-memory data for today. */
+    private class Memo(val key: List<Any>, val value: List<Suggestion>)
+    @Volatile private var memo: Array<Memo?> = arrayOfNulls(4)
+
+    /**
+     * Uses Store's in-memory data for today. Memoised per person, Store change and minute: Today, the widget and
+     * the water screen all ask for the same list within a frame.
+     */
     fun suggestions(person: Person, nowMillis: Long = System.currentTimeMillis()): List<Suggestion> {
+        val key = listOf<Any>(person, Store.version, nowMillis / 60_000L, Store.settings.hashCode())
+        val m = memo
+        for (x in m) if (x != null && x.key == key) return x.value
+        val v = compute(person, nowMillis)
+        val next = arrayOfNulls<Memo>(m.size); next[0] = Memo(key, v); System.arraycopy(m, 0, next, 1, m.size - 1)
+        memo = next
+        return v
+    }
+
+    private fun compute(person: Person, nowMillis: Long): List<Suggestion> {
         val day = Dates.epochDay(nowMillis)
         return build(
             person, nowMillis, Store.settings, Store.totalsFor(person.id, day), Store.entriesFor(person.id, day),
@@ -215,14 +231,16 @@ object Coach {
     private val SNACK_CATS = setOf(FoodCategory.FRUIT, FoodCategory.NUTS_SEEDS, FoodCategory.EGG_DAIRY, FoodCategory.SNACK, FoodCategory.VEG, FoodCategory.DRINK)
 
     /** Returns up to 3 (id "f:x" | "r:x", display name). Mixes recipes and single foods. */
+    private val MAIN_SKIP = setOf(FoodCategory.SWEET, FoodCategory.DRINK, FoodCategory.FAST_FOOD)
+
     internal fun pickFor(p: Person, meal: MealType, kcal: Int, proteinNeed: Int, entries: List<LogEntry>, light: Boolean): List<Pair<String, String>> {
         val eatenNames = entries.map { it.foodId ?: it.name }.toSet()
         val scored = ArrayList<Triple<String, String, Double>>()
         val target = max(80, kcal).toDouble()
-        fun fit(k: Double, prot: Double, text: String, tags: Set<String>): Double {
+        fun fit(k: Double, prot: Double, key: String, text: String, tags: Set<String>): Double {
             var s = 3.0 * (1.0 - min(1.0, abs(k - target) / target))
             if (proteinNeed > 0) s += 2.0 * min(1.0, prot / max(5.0, proteinNeed.toDouble()))
-            s += Diet.likeHits(text, p) * 1.2
+            s += Diet.likeHitsCached(key, text, p) * 1.2
             if ("fried" in tags || "sweet" in tags) s -= 1.5
             if ("high_fiber" in tags) s += 0.4
             if (light && "low_cal" in tags) s += 1.0
@@ -238,15 +256,15 @@ object Coach {
         if (!light) for (r in RecipeDb.recipes) {
             if (meal !in r.mealTypes || !Diet.fitsRecipe(r, p) || r.id in eatenNames) continue
             val portion = Planner.servingsFor(p, r, meal)
-            scored.add(Triple("r:${r.id}", r.name, fit(r.kcal * portion.toDouble(), r.protein * portion.toDouble(), Diet.recipeText(r), r.tags) - gut(r)))
+            scored.add(Triple("r:${r.id}", r.name, fit(r.kcal * portion.toDouble(), r.protein * portion.toDouble(), "r:" + r.id, Diet.recipeText(r), r.tags) - gut(r)))
         }
         val cats = if (meal == MealType.SNACK || light) SNACK_CATS else null
         for (f in FoodDb.foods) {
             if (cats != null && f.category !in cats) continue
-            if (cats == null && f.category in setOf(FoodCategory.SWEET, FoodCategory.DRINK, FoodCategory.FAST_FOOD)) continue
+            if (cats == null && f.category in MAIN_SKIP) continue
             if (f.kcal <= 0 || !Diet.fitsFood(f, p) || f.id in eatenNames) continue
             if (f.kcal > target * 1.4) continue
-            scored.add(Triple("f:${f.id}", f.name, fit(f.kcal.toDouble(), f.protein.toDouble(), Diet.foodText(f), f.tags) - 0.3 - gut(f)))
+            scored.add(Triple("f:${f.id}", f.name, fit(f.kcal.toDouble(), f.protein.toDouble(), "f:" + f.id, Diet.foodText(f), f.tags) - 0.3 - gut(f)))
         }
         val sorted = scored.sortedByDescending { it.third }
         // At most 2 from one source so the list feels varied.
@@ -272,7 +290,7 @@ object Coach {
         if (!proteinLow && !fibreLow) return null
         val tag = if (proteinLow) "high_protein" else "high_fiber"
         val foods = FoodDb.foods.filter { tag in it.tags && it.kcal in 40..350 && it.category != FoodCategory.DRINK && "fried" !in it.tags && Diet.fitsFood(it, p) }
-            .sortedByDescending { (if (proteinLow) it.protein else it.fiber) / it.kcal + Diet.likeHits(Diet.foodText(it), p) * 0.05 -
+            .sortedByDescending { (if (proteinLow) it.protein else it.fiber) / it.kcal + Diet.likeHitsCached("f:" + it.id, Diet.foodText(it), p) * 0.05 -
                 (if (Diet.hasIbs(p)) 0.04 * Fodmap.count(it) else 0.0) }
             .take(3)
         val names = foods.joinToString(", ") { it.name.lowercase() }

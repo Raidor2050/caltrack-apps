@@ -14,8 +14,8 @@ import kotlin.math.roundToInt
 
 /**
  * All app state in memory, persisted as one JSON file (filesDir/caltrack.json).
- * Mutate on the main thread only; each change notifies listeners synchronously, then (debounced ~250 ms)
- * writes a JSON snapshot on a background executor, refreshes the widget prefs and broadcasts WIDGET_REFRESH.
+ * Mutate on the main thread only; each change notifies listeners synchronously (screens coalesce to one refresh per
+ * frame, see bindStore), then (debounced ~400 ms) writes a JSON snapshot on a background executor, refreshes the widget prefs and broadcasts WIDGET_REFRESH.
  * Before init() it works purely in memory (handy for JVM tests).
  */
 object Store {
@@ -80,36 +80,64 @@ object Store {
         appContext = ctx
         if (!migratedV2) { runCatching { migrateV2() }; migratedV2 = true; changed() }
         runCatching { settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx) }
-        writeWidget()
+        // The widget can wait until the first frame is drawn (it runs the coach for both people).
+        main.postDelayed({ writeWidget() }, 1500L)
     }
 
     fun addListener(l: () -> Unit) { if (l !in listeners) listeners.add(l) }
     fun removeListener(l: () -> Unit) { listeners.remove(l) }
 
+    /** Bumped on every change; screens compare it to skip refreshes when nothing changed. */
+    @Volatile var version = 0L; private set
+    private var batchDepth = 0
+    private var batchDirty = false
+
+    /** Runs [block] (main thread) and notifies listeners once at the end, however many changes it makes. */
+    fun <T> batch(block: () -> T): T {
+        batchDepth++
+        try { return block() } finally {
+            batchDepth--
+            if (batchDepth == 0 && batchDirty) { batchDirty = false; changed() }
+        }
+    }
+
     /** Call after mutating any object in place. */
     fun changed() {
+        version++
+        if (batchDepth > 0) { batchDirty = true; return }
         listeners.toList().forEach { runCatching { it() } }
         if (appContext == null) return
         main.removeCallbacks(flushRunnable)
-        main.postDelayed(flushRunnable, 250)
+        main.postDelayed(flushRunnable, 400)
     }
 
-    /** Persist + widget refresh immediately (e.g. from Activity.onPause). Main thread. */
+    private val writeLock = Any()
+    private fun writeFile(ctx: Context, json: JSONObject) = synchronized(writeLock) {
+        val bytes = json.toString().toByteArray(Charsets.UTF_8)
+        val dir = ctx.filesDir
+        val tmp = File(dir, "$FILE_NAME.tmp")
+        tmp.outputStream().use { it.write(bytes); it.fd.sync() }
+        if (!tmp.renameTo(File(dir, FILE_NAME))) { File(dir, FILE_NAME).delete(); tmp.renameTo(File(dir, FILE_NAME)) }
+    }
+
+    /**
+     * Persist + widget refresh now (coalesced saves end here too). Main thread. The in-memory model is copied into a
+     * JSON tree here (cheap); turning it into text and writing the file happen on the store thread.
+     */
     fun flushNow() {
         val ctx = appContext ?: return
         main.removeCallbacks(flushRunnable)
         // Never let one odd value (e.g. a NaN from somewhere) crash the app: skip this write, keep the last good file.
-        val snapshot = runCatching { toJson().toString() }.getOrNull()
-        if (snapshot == null) { writeWidget(); return }
-        io.execute {
-            runCatching {
-                val dir = ctx.filesDir
-                val tmp = File(dir, "$FILE_NAME.tmp")
-                tmp.outputStream().use { it.write(snapshot.toByteArray(Charsets.UTF_8)); it.fd.sync() }
-                if (!tmp.renameTo(File(dir, FILE_NAME))) { File(dir, FILE_NAME).delete(); tmp.renameTo(File(dir, FILE_NAME)) }
-            }
-        }
+        val snapshot = runCatching { toJson() }.getOrNull()
+        if (snapshot != null) io.execute { runCatching { writeFile(ctx, snapshot) } }
         writeWidget()
+    }
+
+    /** Synchronous save on the calling thread (crash handler): the process may be gone before the store thread runs. */
+    fun flushBlocking() {
+        val ctx = appContext ?: return
+        runCatching { main.removeCallbacks(flushRunnable) }
+        runCatching { writeFile(ctx, toJson()) }
     }
 
     /** Rewrites the widget's SharedPreferences and pings TodayWidget. Also call on day change / boot. */
@@ -318,6 +346,7 @@ object Store {
         .put("nudges", JSONArray().also { a -> _nudges.forEach { n -> runCatching { a.put(n.toJson()) } } })
 
     private fun load(o: JSONObject) {
+        version++
         migratedV2 = o.optBoolean("migratedV2", false)
         o.optJSONObject("settings")?.let { settings = Settings.fromJson(it) }
         val ppl = o.optJSONArray("people").mapObjects { Person.fromJson(it) }

@@ -206,6 +206,51 @@ done
 grep -A60 "pkg=$PA" "$OUT/notif-afra.txt" | grep -E "android.(title|text)=" | head -4
 [ $got = 1 ] && log "Afra got the nudge notification" || fail "Afra: no nudge notification within 2 minutes"
 launch $PA; sleep 3; shot afra-after-nudge
+# ---------------- performance: cold start (am start -W) and frame stats per tab (dumpsys gfxinfo) ----------------
+PERF="$OUT/perf.txt"; : > "$PERF"
+gfx() { # gfx PKG LABEL: appends janky % and percentiles since the last reset
+  adb shell dumpsys gfxinfo "$1" > "$OUT/gfx-$2.txt" 2>/dev/null
+  python3 - "$OUT/gfx-$2.txt" "$2" >> "$PERF" <<'PY'
+import sys, re
+t = open(sys.argv[1], errors='replace').read()
+def g(p, d='?'):
+    m = re.search(p, t); return m.group(1) if m else d
+fr = g(r'Total frames rendered: (\d+)'); jk = g(r'Janky frames: \d+ \(([\d.]+)%\)')
+p50 = g(r'50th percentile: (\d+)ms'); p90 = g(r'90th percentile: (\d+)ms'); p99 = g(r'99th percentile: (\d+)ms')
+print("%-22s frames=%-5s janky=%s%%  p50=%sms p90=%sms p99=%sms" % (sys.argv[2], fr, jk, p50, p90, p99))
+PY
+}
+for pair in "$PR:raiyan" "$PA:afra"; do
+  pkg=${pair%%:*}; who=${pair##*:}
+  T=""
+  for i in 1 2 3; do
+    adb shell am force-stop "$pkg"; sleep 1.5
+    t=$(adb shell am start -W -n "$pkg/com.raiyan.caltrack.MainActivity" 2>/dev/null | tr -d '\r' | awk -F': ' '/TotalTime/{print $2}')
+    T="$T ${t:-?}"; sleep 3
+  done
+  echo "$who cold start TotalTime (ms):$T" >> "$PERF"
+  allow_dialogs; sleep 2
+  for t in Today Plan Insights Move; do
+    tap "^$t\$" 0 >/dev/null || { scroll_top; tap "^$t\$" 0 >/dev/null; } || true
+    sleep 1.5; adb shell dumpsys gfxinfo "$pkg" reset >/dev/null 2>&1
+    for _ in 1 2 3; do adb shell input swipe $((SW / 2)) $((SH * 75 / 100)) $((SW / 2)) $((SH * 25 / 100)) 300; sleep 0.7; done
+    for _ in 1 2; do adb shell input swipe $((SW / 2)) $((SH * 25 / 100)) $((SW / 2)) $((SH * 75 / 100)) 300; sleep 0.7; done
+    gfx "$pkg" "$who-$t"
+    scroll_top
+    alive "$pkg" || { fail "$who died while scrolling $t"; launch "$pkg"; }
+  done
+  # food search: open the + sheet, Search, type a query (ranking runs off the main thread)
+  dump; if xy=$(find_node '^(Add|Log)$|Log a meal'); then
+    adb shell input tap $xy; sleep 1.5; adb shell dumpsys gfxinfo "$pkg" reset >/dev/null 2>&1
+    if tap '^Search$' 1 >/dev/null; then sleep 1.5; dump; xy=$(find_node "Search 250" android.widget.EditText) && { adb shell input tap $xy; sleep 0.5; adb shell input text "chicken"; sleep 2; }
+      gfx "$pkg" "$who-search"; adb shell input keyevent 4; sleep 0.5; adb shell input keyevent 4; sleep 1; fi
+  fi
+done
+adb logcat -d -s CalTrack:W 2>/dev/null | grep -E "slow refresh|main thread blocked" | sed 's/^.*CalTrack: //' | sort | uniq -c | sort -rn | head -20 > "$OUT/slow.txt"
+{ echo "-- slow screen refreshes / watchdog (count, message)"; cat "$OUT/slow.txt"; } >> "$PERF"
+log "performance:"; cat "$PERF"
+{ echo "## Performance (CI emulator, swiftshader)"; echo '```'; cat "$PERF"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
 # monkey
 for p in $PR $PA; do
   adb shell monkey -p "$p" --throttle 50 -s 42 --pct-syskeys 0 --ignore-security-exceptions 3000 > "$OUT/monkey-$p.txt" 2>&1 || fail "monkey reported a problem in $p"

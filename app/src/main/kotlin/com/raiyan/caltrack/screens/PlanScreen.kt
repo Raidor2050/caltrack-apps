@@ -17,7 +17,10 @@ import kotlin.math.roundToInt
 /** The week's shared meal plan and the grocery list built from it. */
 object PlanScreen {
     private var mode = 0           // 0 plan, 1 groceries
+    private var planning = false
     private var day = Dates.today()
+    /** Re-renders the visible plan without touching the Store (day picks are UI state). */
+    private var rerender: (() -> Unit)? = null
 
     fun build(a: MainActivity): View {
         val p = a.pal
@@ -30,6 +33,7 @@ object PlanScreen {
         var animate = true
         fun render() { body.clear(); if (mode == 0) renderPlan(a, body) else renderGroceries(a, body); if (animate) body.staggerIn(35); animate = false }
         seg.onSelect = { mode = it; animate = true; render() }
+        rerender = { if (s.root.isAttachedToWindow) render() }
         s.root.bindStore { render() }
         return s.root
     }
@@ -58,9 +62,19 @@ object PlanScreen {
         bar.setProgress(if (budget > 0) cost / budget.toFloat() else 0f)
         val gen = PrimaryButton(a, if (week.isEmpty()) "Plan our week" else "Re-plan the week", IconKind.SPARKLE, p.coral)
         gen.onClick = {
-            val slots = Planner.generateWeek(start, people, budget, seed = System.currentTimeMillis() / 1000)
-            Store.setPlan(slots, start, 7); Store.rebuildGroceries(start, 7)
-            Snack.show(a, "Week planned · groceries updated", "🗓️")
+            if (!planning) {
+                planning = true
+                gen.setLoading(true)
+                // Planning a week scores every recipe for 28 slots: off the main thread, on copies of the profiles.
+                val snap = people.map { it.copy() }
+                val seed = System.currentTimeMillis() / 1000
+                Bg.run(null, { Planner.generateWeek(start, snap, budget, seed = seed) }) { slots ->
+                    planning = false
+                    if (gen.isAttachedToWindow) gen.setLoading(false)
+                    Store.batch { Store.setPlan(slots, start, 7); Store.rebuildGroceries(start, 7) }
+                    Snack.show(a, "Week planned · groceries updated", "🗓️")
+                }
+            }
         }
         bc.addView(gen, LinearLayout.LayoutParams(-1, dp(a, 52)).apply { topMargin = dp(a, 12) })
         if (people.any { it.avoidTags.isEmpty() && it.dislikes.isEmpty() && it.likes.isEmpty() && it.diet == "any" }) {
@@ -84,7 +98,7 @@ object PlanScreen {
             pill.addView(text(a, TextStyle.LABEL, if (sel) p.bg else p.inkSoft, ld.dayOfWeek.getDisplayName(JTextStyle.SHORT, Locale.getDefault()).uppercase()).apply { gravity = Gravity.CENTER })
             pill.addView(text(a, TextStyle.NUMBER, if (sel) p.bg else p.ink, ld.dayOfMonth.toString()).apply { gravity = Gravity.CENTER })
             if (d == today) pill.addView(View(a).apply { background = pillBg(p.coral, dpf(a, 3f)) }, LinearLayout.LayoutParams(dp(a, 6), dp(a, 6)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = dp(a, 3) })
-            pill.pressable { day = d; Store.changed() }
+            pill.pressable { day = d; rerender?.invoke() }
             strip.addView(pill, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = if (i < 6) dp(a, 6) else 0 })
         }
         body.add(strip, 14)
@@ -137,7 +151,7 @@ object PlanScreen {
             swap.animate().rotationBy(180f).setDuration(320).start()
             val n = Planner.swap(slot, people, Store.plan, Store.settings.weeklyFoodBudget)
             if (n == null) { swap.shake(); Snack.show(a, "No other dish fits everyone here", "🤷") }
-            else { Store.updateSlot(n); Store.rebuildGroceries(Dates.weekStart(Dates.today(), Store.settings.weekStartsOn)) }
+            else Store.batch { Store.updateSlot(n); Store.rebuildGroceries(Dates.weekStart(Dates.today(), Store.settings.weekStartsOn)) }
         }
         row.addView(swap)
         if (chips.childCount > 0) card.addView(chips, lpMatch(0, a).apply { bottomMargin = dp(a, 8) })

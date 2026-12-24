@@ -34,7 +34,16 @@ object Diet {
         when (it) { "meat" -> MEAT; "red_meat" -> setOf("beef", "mutton", "pork"); "shellfish" -> setOf("seafood"); else -> setOf(it) }
     }.toSet()
 
-    fun tokens(text: String): List<String> = text.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.isNotEmpty() }
+    private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+    private val tokCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+    /** Lower-case word tokens; cached (hot in search ranking, coach suggestions and plan generation). */
+    fun tokens(text: String): List<String> {
+        tokCache[text]?.let { return it }
+        if (tokCache.size > 5000) tokCache.clear()
+        val t = text.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
+        tokCache[text] = t
+        return t
+    }
 
     /**
      * Word match: phrases by whole-word sequence (punctuation and hyphens ignored, so "ladies-finger" matches
@@ -71,10 +80,17 @@ object Diet {
         return SAME_FOOD.firstOrNull { g -> n in g }?.plus(n) ?: setOf(n)
     }
 
-    fun recipeText(r: Recipe): String =
-        (listOf(r.name) + r.ingredients.map { it.name } + r.tags).joinToString(" ")
+    fun recipeText(r: Recipe): String {
+        val k = dbKey(r) ?: return recipeTextRaw(r)
+        return textCache.getOrPut(k) { recipeTextRaw(r) }
+    }
+    private fun recipeTextRaw(r: Recipe) = (listOf(r.name) + r.ingredients.map { it.name } + r.tags).joinToString(" ")
 
-    fun foodText(f: Food): String = (listOf(f.name) + f.keywords + f.tags).joinToString(" ")
+    fun foodText(f: Food): String {
+        val k = dbKey(f) ?: return foodTextRaw(f)
+        return textCache.getOrPut(k) { foodTextRaw(f) }
+    }
+    private fun foodTextRaw(f: Food) = (listOf(f.name) + f.keywords + f.tags).joinToString(" ")
 
     private fun dietOk(diet: String, tags: Set<String>): Boolean = when (diet) {
         "vegan" -> "vegan" in tags && tags.none { it in ANIMAL || it == "egg" || it == "dairy" }
@@ -102,7 +118,36 @@ object Diet {
         p.dislikes.filter { d -> expandDislike(d).any { mentions(text, it) } }
     fun likeHits(text: String, p: Person): Int = p.likes.count { mentions(text, it) }
 
-    fun fitsRecipe(r: Recipe, p: Person): Boolean {
+    /** What fitsFood / fitsRecipe depend on. Sets are replaced (never mutated in place) when a profile changes. */
+    private data class FitKey(val diet: String, val avoid: Set<String>, val conditions: Set<String>, val dislikes: Set<String>)
+    private val fitCache = java.util.concurrent.ConcurrentHashMap<FitKey, java.util.concurrent.ConcurrentHashMap<Any, Boolean>>()
+    private val likeCache = java.util.concurrent.ConcurrentHashMap<Set<String>, java.util.concurrent.ConcurrentHashMap<String, Int>>()
+    private val textCache = java.util.concurrent.ConcurrentHashMap<Any, String>()
+
+    private inline fun memo(p: Person, key: Any, compute: () -> Boolean): Boolean {
+        if (fitCache.size > 16) fitCache.clear()
+        val m = fitCache.getOrPut(FitKey(p.diet, p.avoidTags, p.conditions, p.dislikes)) { java.util.concurrent.ConcurrentHashMap() }
+        m[key]?.let { return it }
+        val v = compute(); m[key] = v; return v
+    }
+
+    /** Database entries only (custom foods may reuse an id with other contents): those are cached by id. */
+    private fun dbKey(f: Food): Any? = if (com.raiyan.caltrack.data.FoodDb.byId(f.id) === f) "f:" + f.id else null
+    private fun dbKey(r: Recipe): Any? = if (RecipeDb.byId(r.id) === r) "r:" + r.id else null
+
+    fun fitsRecipe(r: Recipe, p: Person): Boolean { val k = dbKey(r) ?: return fitsRecipeRaw(r, p); return memo(p, k) { fitsRecipeRaw(r, p) } }
+    fun fitsFood(f: Food, p: Person): Boolean { val k = dbKey(f) ?: return fitsFoodRaw(f, p); return memo(p, k) { fitsFoodRaw(f, p) } }
+
+    /** [likeHits] for a database entry's own text ([recipeText] / [foodText]), cached. */
+    fun likeHitsCached(key: String, text: String, p: Person): Int {
+        if (p.likes.isEmpty()) return 0
+        if (likeCache.size > 16) likeCache.clear()
+        val m = likeCache.getOrPut(p.likes) { java.util.concurrent.ConcurrentHashMap() }
+        m[key]?.let { return it }
+        val v = likeHits(text, p); if (m.size < 20000) m[key] = v; return v
+    }
+
+    private fun fitsRecipeRaw(r: Recipe, p: Person): Boolean {
         if (!dietOk(p.diet, r.tags)) return false
         val text = recipeText(r)
         if (violates(r.tags, text, expandAvoid(p.avoidTags) + dietAvoid(p.diet))) return false
@@ -111,7 +156,7 @@ object Diet {
         return !dislikeHit(text, p)
     }
 
-    fun fitsFood(f: Food, p: Person): Boolean {
+    private fun fitsFoodRaw(f: Food, p: Person): Boolean {
         if (!dietOk(p.diet, f.tags)) return false
         val text = foodText(f)
         if (violates(f.tags, text, expandAvoid(p.avoidTags) + dietAvoid(p.diet))) return false
@@ -245,7 +290,7 @@ object Planner {
         var s = 0.0
         val text = Diet.recipeText(recipe)
         for (p in people) {
-            s += min(2, Diet.likeHits(text, p)) * 1.5
+            s += min(2, Diet.likeHitsCached("r:" + recipe.id, text, p)) * 1.5
             // Calorie fit after portion scaling; a dish that can't reach the share even at 1.5x scores lower.
             val share = Nutrition.mealKcal(p, mealType).toDouble()
             val plate = recipe.kcal * servingsFor(p, recipe, mealType)
@@ -289,8 +334,10 @@ object Planner {
         val meals = MealType.values()
         var slotsLeft = 7 * meals.size
 
+        // Candidates depend only on (meal, group): compute each once per week instead of once per slot.
+        val pools = HashMap<Pair<MealType, List<String>>, List<Recipe>>()
         fun pick(day: Long, meal: MealType, group: List<Person>, cookOff: Boolean = false): Recipe? {
-            val pool = candidates(meal, group)
+            val pool = pools.getOrPut(meal to group.map { it.id }) { candidates(meal, group) }
             if (pool.isEmpty()) return null
             val fresh = pool.filter { r -> lastUsed[r.id]?.let { day - it >= NO_REPEAT_DAYS } ?: true }
             val usable = fresh.ifEmpty { pool.filter { lastUsed[it.id] != day } }.ifEmpty { pool }

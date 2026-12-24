@@ -474,7 +474,7 @@ object TodayScreen {
                     background = pillBg(p.surfaceAlt, dpf(a, 22f)); outlineProvider = android.view.ViewOutlineProvider.BACKGROUND
                 }
                 val path = e.photoPaths.first()
-                Thread { val b = PhotoProvider.thumb(path, 160); iv.post { iv.setImageBitmap(b) } }.start()
+                Bg.thumbInto(iv, path, 160)
                 row.removeViewAt(0); row.addView(iv, 0, LinearLayout.LayoutParams(dp(a, 44), dp(a, 44)))
             }
             if (mine) {

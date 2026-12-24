@@ -1,271 +1,153 @@
 (function () {
-  'use strict';
+  "use strict";
   var doc = document.documentElement;
-  doc.classList.remove('no-js');
-  doc.classList.add('js');
+  doc.classList.add("js");
+  var reduce = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  var $$ = function (s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
 
-  var reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var $ = function (id) { return document.getElementById(id); };
-  var fmt = function (n) { return Math.round(n).toLocaleString('en-US'); };
-
-  /* ---------- Count-up numbers ---------- */
-  function countUp(el) {
-    var target = +el.getAttribute('data-count');
-    if (reduce.matches) { el.textContent = fmt(target); return; }
-    var start = null, dur = 1600;
-    function step(ts) {
-      if (start === null) start = ts;
-      var p = Math.min(1, (ts - start) / dur);
-      var e = 1 - Math.pow(1 - p, 3);
-      el.textContent = fmt(target * e);
-      if (p < 1) requestAnimationFrame(step);
-    }
-    requestAnimationFrame(step);
+  /* ---- nav shadow ---- */
+  var nav = $(".nav"), ticking = false;
+  function onScroll() {
+    if (ticking) return; ticking = true;
+    requestAnimationFrame(function () { nav.classList.toggle("scrolled", scrollY > 8); ticking = false; });
   }
+  addEventListener("scroll", onScroll, { passive: true }); onScroll();
 
-  /* ---------- Hero: fill the ring ---------- */
-  var hero = document.querySelector('.hero');
-  requestAnimationFrame(function () {
-    setTimeout(function () {
-      hero.classList.add('in');
-      document.querySelectorAll('.hero [data-count]').forEach(countUp);
-    }, 250);
+  /* ---- reveals ---- */
+  $$(".grid, .steps").forEach(function (list) {
+    $$(".reveal", list).forEach(function (el, k) { el.style.setProperty("--d", (k % 4) * 0.08 + "s"); });
   });
-
-  /* ---------- Scroll reveal (staggered via --i) ---------- */
-  var reveals = document.querySelectorAll('.reveal');
-  if ('IntersectionObserver' in window) {
-    var io = new IntersectionObserver(function (entries) {
-      entries.forEach(function (en) {
-        if (en.isIntersecting) { en.target.classList.add('in'); io.unobserve(en.target); }
-      });
-    }, { threshold: 0.15, rootMargin: '0px 0px -40px 0px' });
-    reveals.forEach(function (el) { io.observe(el); });
+  if ("IntersectionObserver" in window && !reduce) {
+    var io = new IntersectionObserver(function (es) {
+      es.forEach(function (e) { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } });
+    }, { rootMargin: "0px 0px -8% 0px", threshold: 0.12 });
+    $$(".reveal").forEach(function (el) { io.observe(el); });
   } else {
-    reveals.forEach(function (el) { el.classList.add('in'); });
+    $$(".reveal").forEach(function (el) { el.classList.add("in"); });
   }
 
-  /* ---------- Pip: eyes follow, hop on tap ---------- */
-  var pipBtn = $('pipHero');
-  var eyes = pipBtn ? pipBtn.querySelectorAll('.pip-eye') : [];
-  var pending = false, px = 0, py = 0;
-  function lookAt() {
-    pending = false;
-    eyes.forEach(function (eye) {
-      var pupil = eye.querySelector('.pip-pupil');
-      var r = eye.getBoundingClientRect();
-      var cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      var dx = px - cx, dy = py - cy;
-      var d = Math.sqrt(dx * dx + dy * dy) || 1;
-      var m = Math.min(1, d / 260);
-      var mx = (dx / d) * 8 * m, my = (dy / d) * 9 * m;
-      pupil.style.transform = 'translate(' + mx.toFixed(1) + 'px,' + my.toFixed(1) + 'px)';
-    });
+  /* ---- Pip: eyes follow, tap = hop + heart eyes ---- */
+  var pip = $(".pip"), btn = $("#pipBtn"), say = $("#pipSay");
+  var lines = ["Hi! I'm Pip 👋", "Drink some water! 💧", "You're doing great ✨", "Lunch time? 🍛", "Love you both 💗", "Let's stretch! 🏃"];
+  var li = 0, loveT;
+  function love(ms) {
+    pip.classList.add("love"); clearTimeout(loveT);
+    loveT = setTimeout(function () { pip.classList.remove("love"); }, ms || 1600);
   }
-  function track(x, y) {
-    px = x; py = y;
-    if (!pending) { pending = true; requestAnimationFrame(lookAt); }
-  }
-  window.addEventListener('pointermove', function (e) { track(e.clientX, e.clientY); }, { passive: true });
-
-  function hop(el) {
-    if (!el || reduce.matches) return;
-    el.classList.remove('hop');
-    void el.getBoundingClientRect();
-    el.classList.add('hop');
-  }
-  if (pipBtn) {
-    pipBtn.addEventListener('click', function () { hop(pipBtn); });
-    pipBtn.addEventListener('mouseenter', function () { hop(pipBtn); });
-    pipBtn.addEventListener('animationend', function (e) {
-      if (e.animationName === 'hop') pipBtn.classList.remove('hop');
-    });
-  }
-
-  /* ---------- Stick-figure exercise demos ---------- */
-  var path = $('stickPath'), head = $('stickHead'), stickSvg = $('stick'), label = $('exLabel');
-  var L = 17; // limb segment length
-  function lerp(a, b, t) { return a + (b - a) * t; }
-  function polar(o, ang, len) { // angle in degrees, 0 = straight down, positive = towards +x
-    var a = ang * Math.PI / 180;
-    return [o[0] + Math.sin(a) * len, o[1] + Math.cos(a) * len];
-  }
-  function ik(hip, foot, dir) { // two-bone: knee position, bending towards dir (+1 forward / right)
-    var dx = foot[0] - hip[0], dy = foot[1] - hip[1];
-    var d = Math.min(Math.sqrt(dx * dx + dy * dy), 2 * L - 0.01);
-    var mx = hip[0] + dx / 2, my = hip[1] + dy / 2;
-    var h = Math.sqrt(Math.max(0, L * L - (d / 2) * (d / 2)));
-    var nx = -dy / (d || 1), ny = dx / (d || 1);
-    return [mx - nx * h * dir, my - ny * h * dir];
-  }
-  var moves = {
-    jack: {
-      name: 'Jumping jacks · 40 s', aria: 'A stick figure demonstrating jumping jacks', speed: 1.4,
-      pose: function (p) {
-        var lift = -5 * Math.sin(p * Math.PI);
-        var hip = [50, 62 + lift], neck = [50, 32 + lift];
-        var arm = lerp(18, 160, p), leg = lerp(4, 24, p);
-        var le = polar(neck, -arm, 15), lh = polar(le, -arm - 10, 14);
-        var re = polar(neck, arm, 15), rh = polar(re, arm + 10, 14);
-        var lk = polar(hip, -leg, L), lf = polar(lk, -leg, L);
-        var rk = polar(hip, leg, L), rf = polar(rk, leg, L);
-        return { neck: neck, hip: hip, le: le, lh: lh, re: re, rh: rh, lk: lk, lf: lf, rk: rk, rf: rf };
-      }
-    },
-    squat: {
-      name: 'Squats · 12 reps', aria: 'A stick figure demonstrating a bodyweight squat', speed: 0.7,
-      pose: function (p) {
-        var hip = [lerp(50, 42, p), lerp(62, 78, p)];
-        var lean = lerp(0, 22, p);
-        var neck = polar(hip, 180 - lean, 30);
-        var lf = [44, 96], rf = [56, 96];
-        var lk = ik(hip, lf, 1), rk = ik([hip[0] + 2, hip[1]], rf, 1);
-        var arm = lerp(10, 85, p) + lean * 0.3;
-        var le = polar(neck, arm, 15), lh = polar(le, arm, 14);
-        var re = polar(neck, arm - 6, 15), rh = polar(re, arm - 6, 14);
-        return { neck: neck, hip: hip, le: le, lh: lh, re: re, rh: rh, lk: lk, lf: lf, rk: rk, rf: rf };
-      }
-    },
-    knees: {
-      name: 'High knees · 30 s', aria: 'A stick figure demonstrating high knees', speed: 1.6,
-      pose: function (p) {
-        var bob = -3 * Math.abs(Math.sin(p * Math.PI * 2));
-        var hip = [50, 62 + bob], neck = [50, 32 + bob];
-        var a = p < 0.5 ? Math.sin(p * 2 * Math.PI) : 0;
-        var b = p >= 0.5 ? Math.sin((p - 0.5) * 2 * Math.PI) : 0;
-        var lk = polar(hip, lerp(0, 95, a), L), lf = polar(lk, lerp(0, 10, a), L);
-        var rk = polar(hip, lerp(0, 95, b), L), rf = polar(rk, lerp(0, 10, b), L);
-        var le = polar(neck, lerp(-20, 40, b), 14), lh = polar(le, lerp(-20, 120, b), 13);
-        var re = polar(neck, lerp(-20, 40, a), 14), rh = polar(re, lerp(-20, 120, a), 13);
-        return { neck: neck, hip: hip, le: le, lh: lh, re: re, rh: rh, lk: lk, lf: lf, rk: rk, rf: rf };
-      }
-    }
-  };
-  function pt(a) { return a[0].toFixed(1) + ' ' + a[1].toFixed(1); }
-  function draw(s) {
-    var d = 'M' + pt(s.neck) + 'L' + pt(s.hip) +
-      'M' + pt(s.lh) + 'L' + pt(s.le) + 'L' + pt(s.neck) + 'L' + pt(s.re) + 'L' + pt(s.rh) +
-      'M' + pt(s.lf) + 'L' + pt(s.lk) + 'L' + pt(s.hip) + 'L' + pt(s.rk) + 'L' + pt(s.rf);
-    path.setAttribute('d', d);
-    var sx = s.neck[0] - s.hip[0], sy = s.neck[1] - s.hip[1], sl = Math.sqrt(sx * sx + sy * sy) || 1;
-    var hd = [s.neck[0] + sx / sl * 10, s.neck[1] + sy / sl * 10];
-    head.setAttribute('cx', hd[0].toFixed(1));
-    head.setAttribute('cy', hd[1].toFixed(1));
-  }
-  var current = moves.jack, t0 = performance.now(), visible = true, raf = 0;
-  function frame(ts) {
-    raf = 0;
-    var cyc = ((ts - t0) / 1000 * current.speed) % 1;
-    var p = current === moves.knees ? cyc : (1 - Math.cos(cyc * 2 * Math.PI)) / 2;
-    draw(current.pose(p));
-    if (visible && !reduce.matches) raf = requestAnimationFrame(frame);
-  }
-  function start() {
-    if (reduce.matches) { draw(current.pose(current === moves.knees ? 0.25 : 0.6)); return; }
-    if (!raf) raf = requestAnimationFrame(frame);
-  }
-  if (path) {
-    if ('IntersectionObserver' in window) {
-      new IntersectionObserver(function (en) {
-        visible = en[0].isIntersecting;
-        if (visible) start();
-      }).observe(stickSvg);
-    }
-    start();
-    document.querySelectorAll('.tab').forEach(function (btn) {
-      btn.addEventListener('click', function () {
-        document.querySelectorAll('.tab').forEach(function (b) { b.setAttribute('aria-pressed', 'false'); });
-        btn.setAttribute('aria-pressed', 'true');
-        current = moves[btn.getAttribute('data-move')];
-        t0 = performance.now();
-        label.textContent = current.name;
-        stickSvg.setAttribute('aria-label', current.aria);
-        start();
+  btn.addEventListener("click", function () {
+    li = (li + 1) % lines.length; say.textContent = lines[li];
+    say.classList.remove("again"); void say.offsetWidth; say.classList.add("again");
+    if (!reduce) { pip.classList.remove("jump"); void pip.getBoundingClientRect(); pip.classList.add("jump"); }
+    love(1800);
+  });
+  pip.addEventListener("animationend", function (e) { if (e.animationName === "jump") pip.classList.remove("jump"); });
+  if (!reduce) {
+    setInterval(function () { if (!document.hidden) love(1500); }, 7000);
+    var pupils = $$(".pupil", pip), pending = null, queued = false;
+    addEventListener("pointermove", function (e) {
+      pending = e; if (queued) return; queued = true;
+      requestAnimationFrame(function () {
+        queued = false;
+        var r = pip.getBoundingClientRect(), ev = pending;
+        if (!ev || !r.width || r.bottom < 0) return;
+        var dx = (ev.clientX - (r.left + r.width / 2)) / innerWidth, dy = (ev.clientY - (r.top + r.height * 0.45)) / innerHeight;
+        var t = "translate(" + Math.max(-1, Math.min(1, dx * 2)) * 5 + "px," + Math.max(-1, Math.min(1, dy * 2)) * 5 + "px)";
+        pupils.forEach(function (p) { p.style.transform = t; });
       });
-    });
+    }, { passive: true });
   }
 
-  /* ---------- Water glass demo ---------- */
-  var GOAL = 2500, water = 0;
-  var level = $('waterLevel'), wAmt = $('wAmt'), wNext = $('wNext');
-  function timeStr(d) {
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  /* ---- phone demo ---- */
+  var scenes = $$(".scene"), dots = $$(".dots i"), steps = $$("#demoSteps li"), demo = $(".demo");
+  var cur = 0, timer = null, visible = false, DUR = 4200;
+  demo.style.setProperty("--dur", DUR + "ms");
+  function show(i) {
+    scenes[cur].classList.remove("on"); scenes[cur].classList.add("out");
+    var old = scenes[cur]; setTimeout(function () { old.classList.remove("out"); }, 600);
+    cur = i;
+    [scenes, dots, steps].forEach(function (list) { list.forEach(function (el, k) { el.classList.toggle("on", k === i); }); });
+    if (i === 3) hearts($("#phoneHearts"), 14);
   }
-  function nextGlass() {
-    var d = new Date(Date.now() + 75 * 60000);
-    d.setMinutes(Math.ceil(d.getMinutes() / 30) * 30, 0, 0);
-    return timeStr(d);
-  }
-  function renderWater() {
-    var f = Math.min(1, water / GOAL);
-    level.style.transform = 'translateY(' + (150 - 142 * f).toFixed(1) + 'px)';
-    wAmt.textContent = fmt(water);
-    if (water === 0) wNext.textContent = 'Start with a glass now.';
-    else if (water >= GOAL) wNext.textContent = 'Goal reached — Pip is cheering! 🎉';
-    else wNext.textContent = 'Nice. Next glass by ' + nextGlass() + '.';
-  }
-  if (level) {
-    $('wAdd').addEventListener('click', function () {
-      water = Math.min(GOAL, water + 250);
-      renderWater();
-      if (water >= GOAL) hop(pipBtn);
-    });
-    $('wReset').addEventListener('click', function () { water = 0; renderWater(); });
-    renderWater();
+  function loop() { clearTimeout(timer); if (reduce || !visible || document.hidden) return; timer = setTimeout(function () { show((cur + 1) % scenes.length); loop(); }, DUR); }
+  steps.forEach(function (li, k) {
+    $("button", li).addEventListener("click", function () { if (k !== cur) show(k); loop(); });
+  });
+  if (reduce) demo.classList.add("paused");
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (es) { visible = es[0].isIntersecting; loop(); }, { threshold: 0.25 }).observe($("#phone"));
+  } else { visible = true; loop(); }
+  document.addEventListener("visibilitychange", loop);
+
+  function hearts(box, n) {
+    if (reduce || !box) return;
+    var em = ["❤️", "💗", "💕", "💖", "💞"], w = box.clientWidth || 260;
+    for (var k = 0; k < n; k++) (function (k) {
+      setTimeout(function () {
+        var h = document.createElement("i");
+        h.textContent = em[k % em.length];
+        h.style.left = (Math.random() * (w - 30)) + "px";
+        h.style.fontSize = (16 + Math.random() * 18) + "px";
+        h.style.setProperty("--x", (Math.random() * 80 - 40) + "px");
+        h.style.setProperty("--r", (Math.random() * 60 - 30) + "deg");
+        h.style.setProperty("--s", (0.8 + Math.random() * 0.8).toFixed(2));
+        h.style.setProperty("--t", (2.2 + Math.random() * 1.6).toFixed(2) + "s");
+        h.addEventListener("animationend", function () { h.remove(); });
+        box.appendChild(h);
+      }, 500 + k * 140);
+    })(k);
   }
 
-  /* ---------- Grams slider: range tightens when weighed ---------- */
-  var KCAL_PER_G = 1.75; // chicken biryani, approx.
-  var grams = $('grams'), weighed = false;
-  var gRange = $('gRange'), gBand = $('gBand'), gMid = $('gMid'), gVal = $('gVal'), gMode = $('gMode'), gNote = $('gNote');
-  var SCALE_MAX = 1200; // kcal shown across the track
-  function renderGrams() {
-    var g = +grams.value, mid = g * KCAL_PER_G;
-    var spread = weighed ? 0.08 : 0.25;
-    if (!weighed) mid = 350 * KCAL_PER_G * 1.05;
-    var lo = Math.round(mid * (1 - spread) / 10) * 10, hi = Math.round(mid * (1 + spread) / 10) * 10;
-    gRange.textContent = (weighed ? '' : '~') + fmt(lo) + '–' + fmt(hi);
-    gBand.style.left = (lo / SCALE_MAX * 100) + '%';
-    gBand.style.width = ((hi - lo) / SCALE_MAX * 100) + '%';
-    gMid.style.left = 'calc(' + (mid / SCALE_MAX * 100) + '% - 2px)';
-    gVal.textContent = weighed ? g + ' g' : '— (1 plate, guessed)';
-    gMode.textContent = weighed ? 'weighed · ' + g + ' g' : 'eyeballed portion';
-    gNote.textContent = weighed
-      ? 'Weighed: the range is about ±8%, down from ±25% for a guess.'
-      : "Move the slider like you've weighed it, and watch the range tighten.";
+  /* ---- duo: nudges flying between the two apps ---- */
+  var duo = $("#duo"), flyers = $("#flyers"), duoOn = false, duoT = null;
+  var msgs = [
+    { e: "❤️", to: "a", t: "Raiyan sent you ❤️" },
+    { e: "💧", to: "r", t: "Afra says: drink water 💧" },
+    { e: "🍛", to: "a", t: "Raiyan: did you eat lunch? 🍛" },
+    { e: "💗", to: "r", t: "Afra sent you ❤️" },
+    { e: "🏃", to: "a", t: "Raiyan: stretch break? 🏃" }
+  ], mi = 0;
+  function fly() {
+    var m = msgs[mi++ % msgs.length], w = flyers.clientWidth - 28;
+    var f = document.createElement("i");
+    f.textContent = m.e; f.style.setProperty("--w", w + "px");
+    f.className = m.to === "a" ? "go-r" : "go-l";
+    f.addEventListener("animationend", function () {
+      f.remove();
+      var toast = $('.mp-toast[data-side="' + m.to + '"]', duo);
+      toast.textContent = m.t; toast.classList.add("show");
+      setTimeout(function () { toast.classList.remove("show"); }, 1700);
+    });
+    flyers.appendChild(f);
   }
-  if (grams) {
-    grams.addEventListener('input', function () { weighed = true; renderGrams(); });
-    $('gReset').addEventListener('click', function () { weighed = false; grams.value = 350; renderGrams(); });
-    renderGrams();
+  function duoLoop() { clearTimeout(duoT); if (!duoOn || document.hidden) return; fly(); duoT = setTimeout(duoLoop, 2600); }
+  if (!reduce && "IntersectionObserver" in window) {
+    new IntersectionObserver(function (es) { duoOn = es[0].isIntersecting; duoLoop(); }, { threshold: 0.3 }).observe(duo);
+    document.addEventListener("visibilitychange", duoLoop);
+  } else if (reduce) {
+    var t = $('.mp-toast[data-side="a"]', duo); t.textContent = msgs[0].t; t.classList.add("show");
   }
 
-  /* ---------- Widget preview ---------- */
-  var kcal = 1240, glasses = 6, KGOAL = 1800;
-  var drops = $('wgDrops'), wPip = $('wPip');
-  function renderWidget(pop) {
-    $('wgKcal').textContent = fmt(kcal);
-    $('wgKbar').style.setProperty('--w', Math.min(100, kcal / KGOAL * 100) + '%');
-    $('wgWater').textContent = glasses + ' / 10 glasses';
-    drops.innerHTML = '';
-    for (var i = 0; i < 10; i++) {
-      var s = document.createElement('i');
-      s.className = 'drop' + (i < glasses ? ' on' : '') + (pop && i === glasses - 1 ? ' pop' : '');
-      drops.appendChild(s);
-    }
-    if (pop) setTimeout(function () { var p = drops.querySelector('.pop'); if (p) p.classList.remove('pop'); }, 220);
+  /* ---- version + size from version.json (quiet on failure) ---- */
+  function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
+  function setMeta(app, v, size) {
+    var bits = ["Android APK"];
+    if (v) bits.push("v" + v);
+    if (size) bits.push(mb(size));
+    $$('.dl[data-app="' + app + '"] .dl-meta').forEach(function (el) { el.textContent = bits.join(" · "); });
   }
-  function miniHop() {
-    if (reduce.matches) return;
-    wPip.classList.remove('hop'); void wPip.offsetWidth; wPip.classList.add('hop');
-  }
-  if (drops) {
-    $('wgMeal').addEventListener('click', function () {
-      kcal = kcal + 350 > 2400 ? 1240 : kcal + 350; renderWidget(false); miniHop();
-    });
-    $('wgGlass').addEventListener('click', function () {
-      glasses = glasses >= 10 ? 0 : glasses + 1; renderWidget(true); miniHop();
-    });
-    renderWidget(false);
+  if (window.fetch) {
+    fetch("version.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      ["raiyan", "afra"].forEach(function (app) {
+        var o = (j && j[app]) || {}, v = o.versionName || "", size = +(o.size || o.sizeBytes || 0);
+        var apk = $('.dl[data-app="' + app + '"]').getAttribute("href");
+        if (size) { setMeta(app, v, size); return; }
+        setMeta(app, v, 0);
+        fetch(apk, { method: "HEAD", cache: "no-cache" }).then(function (r) {
+          var len = r.ok && +r.headers.get("content-length");
+          if (len) setMeta(app, v, len);
+        }).catch(function () {});
+      });
+    }).catch(function () {});
   }
 })();

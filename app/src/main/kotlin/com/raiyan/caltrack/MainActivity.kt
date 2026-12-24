@@ -26,10 +26,8 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         installCrashLog()
+        AnrWatchdog.start(this)
         Store.init(this)
-        com.raiyan.caltrack.engine.Sync.start(this)
-        com.raiyan.caltrack.engine.Sync.schedule(this)
-        runCatching { com.raiyan.caltrack.engine.Reminders.reschedule(this) }
         Motion.sync(this)
         EdgeToEdge.setup(this)
         val root = FrameLayout(this).apply { setBackgroundColor(Theme.c(this@MainActivity).bg) }
@@ -58,7 +56,16 @@ class MainActivity : Activity() {
             handleIntent(intent)
             root.postDelayed({ maybeShowTogetherIntro() }, 900L)
         }
-        root.post { reportLastCrash(); dailyUpdateCheck() }
+        // Everything that isn't needed for the first frame waits until after it (jobs, alarms, network, update check).
+        root.post {
+            root.postDelayed({
+                if (isFinishing) return@postDelayed
+                runCatching { com.raiyan.caltrack.engine.Sync.start(this) }
+                runCatching { com.raiyan.caltrack.engine.Sync.schedule(this) }
+                runCatching { com.raiyan.caltrack.engine.Reminders.reschedule(this) }
+                reportLastCrash(); dailyUpdateCheck()
+            }, 300L)
+        }
     }
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
@@ -239,16 +246,22 @@ class MainActivity : Activity() {
         val cb = photoCallback ?: return
         photoCallback = null
         when (requestCode) {
+            // Copying and shrinking the photo happen off the main thread (a 12 MP decode takes a while).
             REQ_CAMERA -> {
                 val f = pendingPhoto
-                cb(if (resultCode == RESULT_OK && f != null && f.exists() && f.length() > 0) f.absolutePath else { f?.delete(); null })
+                if (resultCode == RESULT_OK && f != null && f.exists() && f.length() > 0)
+                    Bg.image(null, { PhotoProvider.downsampleInPlace(f.absolutePath); f.absolutePath }) { if (!isFinishing) cb(it) }
+                else { f?.delete(); cb(null) }
             }
             REQ_PICK -> {
                 val uri: Uri? = data?.data
                 if (resultCode != RESULT_OK || uri == null) { cb(null); return }
                 val f = PhotoProvider.newFile(this)
-                val ok = runCatching { contentResolver.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } } }.isSuccess
-                cb(if (ok) f.absolutePath else null)
+                val cr = contentResolver
+                Bg.image(null, {
+                    val ok = runCatching { cr.openInputStream(uri)!!.use { inp -> f.outputStream().use { inp.copyTo(it) } } }.isSuccess
+                    if (ok) { PhotoProvider.downsampleInPlace(f.absolutePath); f.absolutePath } else { f.delete(); null }
+                }) { if (!isFinishing) cb(it) }
             }
         }
     }
@@ -264,7 +277,9 @@ class MainActivity : Activity() {
         runCatching { com.raiyan.caltrack.engine.Nudges.addListener(nudgeListener) }
         if (Store.settings.onboarded) root().postDelayed({ if (!isFinishing) nudgeListener() }, 600L)
         val s = com.raiyan.caltrack.engine.Sync
-        if (s.isPaired(this) && System.currentTimeMillis() - s.lastSent(this) > 120_000) s.syncNow(this)
+        window.decorView.postDelayed({
+            if (!isFinishing) runCatching { if (s.isPaired(this) && System.currentTimeMillis() - s.lastSent(this) > 120_000) s.syncNow(this) }
+        }, 500L)
     }
 
     fun openGoals() = nav.push(GoalsScreen.build(this))
@@ -280,15 +295,17 @@ class MainActivity : Activity() {
     /** Keep a note of a crash so the next start can say so (nothing is sent anywhere). */
     private fun installCrashLog() {
         val prev = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { t, e -> saveCrash(e); runCatching { Store.flushNow() }; prev?.uncaughtException(t, e) }
+        Thread.setDefaultUncaughtExceptionHandler { t, e -> saveCrash(e); runCatching { Store.flushBlocking() }; prev?.uncaughtException(t, e) }
     }
 
     private fun reportLastCrash() {
-        val f = crashFile()
-        if (!f.exists()) return
+        val crash = crashFile()
+        val anr = AnrWatchdog.file(this)
+        val f = if (crash.exists()) crash else if (anr.exists()) anr else return
         val report = runCatching { f.readText() }.getOrDefault("")
-        f.delete()
-        Snack.show(this, "CalTrack closed unexpectedly last time. Sorry!", "🩹", "Share report") {
+        crash.delete(); anr.delete()
+        val msg = if (f === crash) "CalTrack closed unexpectedly last time. Sorry!" else "CalTrack froze for a moment last time. Sorry!"
+        Snack.show(this, msg, "🩹", "Share report") {
             val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, report)
             startActivity(Intent.createChooser(i, "Share the crash report"))
         }

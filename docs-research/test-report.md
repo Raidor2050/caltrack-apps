@@ -39,7 +39,50 @@ the same `Sync.pair → schedule` path.
 - The manifest now declares `ACCESS_NETWORK_STATE`.
 - `Sync.schedule` is wrapped in try/catch, so a refused job can no longer take the app down.
 
-Section 3 records the emulator run on the new code.
+On the new build, the same emulator run created no crash (section 3).
+
+## 1b. New build: main-thread hang (ANR), found by the emulator run
+
+Run https://github.com/Raidor2050/caltrack-apps/actions/runs/51589892115 (job `full`) tested the current source. Both apps showed
+"isn't responding" during setup and under monkey. There were no FATAL EXCEPTIONs. The main-thread stacks, taken with SIGQUIT, show:
+
+```
+"main" Native
+  at java.util.regex.Pattern.compile(Pattern.java:921)
+  at kotlin.text.Regex.<init>(Regex.kt:88)
+  at com.raiyan.caltrack.engine.Diet.tokens(Planner.kt:37)
+  at com.raiyan.caltrack.engine.Diet.mentions(Planner.kt:44)
+  at com.raiyan.caltrack.engine.Diet.dislikeHits(Planner.kt:102)
+  at com.raiyan.caltrack.engine.Diet.fitsFood(Planner.kt:119)
+  at com.raiyan.caltrack.engine.Coach.pickFor$main(Coach.kt:247)
+  at com.raiyan.caltrack.engine.Coach.suggestions(Coach.kt:37)
+  at com.raiyan.caltrack.screens.TodayScreen$build$17.invoke(TodayScreen.kt:200)
+  at com.raiyan.caltrack.screens.CommonKt$bindStore$1.onViewAttachedToWindow(Common.kt:51)
+```
+(Afra's app showed the same frames, under `Planner.generateWeek` ← `PlanScreen.kt:61`.)
+
+**Cause.** `Diet.tokens` builds a new `Regex("[^\\p{L}\\p{N}]+")` on every call. On Android every compile is a native ICU
+compile, and the logcat is full of "NativeAlloc concurrent copying GC". `mentions()` tokenizes the text and each word on every call. That runs once per
+food or recipe × each dislike, on the main thread, from:
+- `Coach.suggestions`: Today's render, and the widget refresh in `Store.writeWidget` for both people on every flush
+- `Planner.generateWeek`: the Plan button
+
+On the JVM these take 38 ms and 180 ms. On the device they block the main thread for several seconds, and longer when
+several Store changes come in a row (sync apply, nudges).
+
+**Fix** (in `engine/Planner.kt`, `Diet`):
+```kotlin
+private val NON_WORD = Regex("[^\\p{L}\\p{N}]+")
+private val tokCache = java.util.concurrent.ConcurrentHashMap<String, List<String>>()
+fun tokens(text: String): List<String> = tokCache.getOrPut(text) {
+    text.lowercase().split(NON_WORD).filter { it.isNotEmpty() }
+}.also { if (tokCache.size > 5000) tokCache.clear() }
+```
+Also recommended:
+- run `Planner.generateWeek` off the main thread in PlanScreen
+- coalesce `bindStore` refreshes, for example by posting one refresh per frame instead of re-rendering synchronously on every `Store.changed()`
+
+The 1.2.1 code has the same `tokens()`, but there it ran less often.
 
 ## 2. JVM unit tests: `tools/test.sh`
 
@@ -81,8 +124,15 @@ Screenshots, UI dumps, notification dumps and logcat are uploaded as artifacts. 
 
 Runs:
 - 51581511474: first try; the tap helpers needed fixing.
-- 51583983609: 1.2.1 crash reproduced.
-- 51586372660 and later: the full run on the new code (see the reply / below).
+- 51583983609: the 1.2.1 crash was reproduced.
+- 51589892115: the setup ANR (above) was diagnosed from the main-thread stacks.
+- 51593341972 is the latest run on the current source. Result:
+  - JVM tests 40/40 and both APKs build.
+  - Setup finished in both apps, and every tab opened.
+  - **Auto-sync works with no pairing.** Each app shows "Last synced … Up to date" for the other.
+  - **The nudge works.** Raiyan's "I love you" reached Afra's phone as the notification "Raiyan sent you ❤️ / I love you".
+  - No FATAL EXCEPTION.
+  - **The job still fails on ANRs under monkey.** Both are `Diet.tokens`: Raiyan's via `LogFlow.ranked`, the food search on "+"; Afra's via `Planner.generateWeek` ← the Plan screen button. The fix is in 1b.
 
 ### Re-running
 

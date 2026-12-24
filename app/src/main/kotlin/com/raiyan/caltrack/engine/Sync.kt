@@ -282,7 +282,7 @@ object Sync {
     }
 
     private fun publishBlocking(app: Context, k: Codec.Keys) {
-        val built = onMain { buildSnapshot(app) } ?: throw IllegalStateException("snapshot unavailable")
+        val built = buildSnapshot(app)
         val json = built.first; val hash = built.second
         val p = sp(app); val now = System.currentTimeMillis()
         if (hash == p.getString("sentHash", "") && now - p.getLong("sentAt", 0L) < REFRESH_MS) return
@@ -316,21 +316,18 @@ object Sync {
     }
 
     // ---------- snapshot (main thread) ----------
-    private fun hash(s: String) = MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { "%02x".format(it) }.take(16)
+    private fun hash(s: String) = Codec.hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray())).take(16)
     private fun planJson() = JSONArray().also { a -> Store.plan.forEach { a.put(it.toJson()) } }.toString()
     private fun grocJson() = JSONArray().also { a -> Store.groceries.forEach { a.put(it.toJson()) } }.toString()
 
-    /** The snapshot without "at", and a hash of it (to skip sending when nothing changed). */
-    private fun buildSnapshot(ctx: Context): Pair<JSONObject, String> {
+    private class Captured(val o: JSONObject, val plan: JSONArray, val groc: JSONArray, val now: Long)
+
+    /** Main thread: copies this phone's data into a JSON tree (the tree is not shared with the live model). */
+    private fun capture(): Captured {
         val me = Flavor.ME
         val fromDay = Dates.today() - DAYS + 1
         val from = Dates.startMillis(fromDay)
-        val p = sp(ctx); val now = System.currentTimeMillis()
-        val planJson = planJson(); val grocJson = grocJson()
-        val ed = p.edit()
-        if (hash(planJson) != p.getString("planHash", "")) ed.putString("planHash", hash(planJson)).putLong("planTs", now)
-        if (hash(grocJson) != p.getString("grocHash", "")) ed.putString("grocHash", hash(grocJson)).putLong("grocTs", now)
-        ed.apply()
+        val now = System.currentTimeMillis()
         fun <T> arr(list: List<T>, f: (T) -> JSONObject?) = JSONArray().also { a -> list.forEach { x -> try { f(x)?.let { a.put(it) } } catch (_: Throwable) {} } }
         val o = JSONObject().put("v", SNAPSHOT_VERSION).put("from", me).put("fromDay", fromDay)
             .put("person", Store.person(me).toJson())
@@ -340,18 +337,36 @@ object Sync {
             .put("weights", arr(Store.weights.filter { it.personId == me && it.timeMillis >= from }) { it.toJson() })
             .put("goals", arr(Store.goals.filter { it.id.startsWith("$me:") }) { it.toJson() })
             .put("expenses", arr(Store.expenses.filter { it.id.startsWith("$me:") && it.timeMillis >= from }) { it.toJson() })
-            .put("planTs", p.getLong("planTs", 0L)).put("plan", JSONArray(planJson))
-            .put("grocTs", p.getLong("grocTs", 0L)).put("groceries", JSONArray(grocJson))
             .put("budget", Store.settings.weeklyFoodBudget)
             // Cook-offs: only this phone's own dish and rating; the partner merges them into their copy.
             .put("cookOffs", arr(Store.cookOffs.filter { it.epochDay >= fromDay && (it.dishes.containsKey(me) || it.ratings.containsKey(me)) }) { it.toJsonFor(me) })
             // Recent nudges ride along too, in case the instant message was missed.
             .put("nudges", arr(Store.nudges.filter { it.from == me && now - it.at < Nudges.MAX_AGE_MS }) { it.toJson(includeLocal = false) })
+        return Captured(o, arr(Store.plan) { it.toJson() }, arr(Store.groceries) { it.toJson() }, now)
+    }
+
+    /**
+     * The snapshot without "at", and a hash of it (to skip sending when nothing changed). Sync thread: only the copy
+     * runs on the main thread; text, hashes and prefs happen here.
+     */
+    private fun buildSnapshot(ctx: Context): Pair<JSONObject, String> {
+        val c = onMain { capture() } ?: throw IllegalStateException("snapshot unavailable")
+        val p = sp(ctx)
+        val planJson = c.plan.toString(); val grocJson = c.groc.toString()
+        val ed = p.edit()
+        if (hash(planJson) != p.getString("planHash", "")) ed.putString("planHash", hash(planJson)).putLong("planTs", c.now)
+        if (hash(grocJson) != p.getString("grocHash", "")) ed.putString("grocHash", hash(grocJson)).putLong("grocTs", c.now)
+        ed.commit()
+        val o = c.o
+            .put("planTs", p.getLong("planTs", 0L)).put("plan", c.plan)
+            .put("grocTs", p.getLong("grocTs", 0L)).put("groceries", c.groc)
         // The cheat-day ("cookOffs") and plan timestamps are part of the content; "at" isn't.
         return o to hash(o.toString())
     }
 
-    private fun apply(ctx: Context, s: Snapshot) {
+    private fun apply(ctx: Context, s: Snapshot) = Store.batch { applyAll(ctx, s) }   // one screen refresh, not five
+
+    private fun applyAll(ctx: Context, s: Snapshot) {
         val pid = Flavor.PARTNER
         try { Store.replacePartnerData(pid, s.fromDay, s.log, s.water, s.workouts, s.weights, s.person, s.goals, s.expenses, "$pid:") } catch (_: Throwable) {}
         try { s.cookOffs?.let { Store.mergePartnerCookOffs(pid, s.fromDay, it) } } catch (_: Throwable) {}

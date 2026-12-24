@@ -44,12 +44,31 @@ fun LinearLayout.addWrap(v: View, top: Int = 0, start: Int = 0): View { addView(
 fun LinearLayout.gap(dpV: Int) { addView(View(context), LinearLayout.LayoutParams(dp(context, dpV), dp(context, dpV))) }
 fun LinearLayout.spacer() { addView(View(context), LinearLayout.LayoutParams(0, 1, 1f)) }
 
-/** Keeps a view in sync with the Store while it's on screen. Calls [refresh] once immediately. */
+/**
+ * Keeps a view in sync with the Store while it's on screen. Calls [refresh] when attached (only if the Store changed
+ * since the last refresh), then at most once per frame however many changes arrive (a sync applies several at once).
+ * A failing refresh is logged, never fatal.
+ */
 fun View.bindStore(refresh: () -> Unit) {
-    val l = { refresh() }
+    var seen = -1L
+    var at = 0L
+    var queued = false
+    val view = this
+    fun runNow(force: Boolean = false) {
+        queued = false
+        val t0 = android.os.SystemClock.uptimeMillis()
+        // Time-based bits (suggestions, "synced 2 min ago") still refresh when coming back after a while.
+        if (!view.isAttachedToWindow || (!force && seen == Store.version && t0 - at < 30_000L)) return
+        seen = Store.version; at = t0
+        runCatching(refresh).onFailure { android.util.Log.e("CalTrack", "screen refresh failed", it) }
+        val ms = android.os.SystemClock.uptimeMillis() - t0
+        if (ms > 32) android.util.Log.w("CalTrack", "slow refresh ${ms}ms in ${view.javaClass.simpleName}")
+    }
+    val tick = Runnable { runNow(force = false) }
+    val l: () -> Unit = { if (!queued && view.isAttachedToWindow) { queued = true; view.postOnAnimation(tick) } }
     addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
-        override fun onViewAttachedToWindow(v: View) { Store.addListener(l); refresh() }
-        override fun onViewDetachedFromWindow(v: View) { Store.removeListener(l) }
+        override fun onViewAttachedToWindow(v: View) { Store.addListener(l); runNow() }
+        override fun onViewDetachedFromWindow(v: View) { Store.removeListener(l); v.removeCallbacks(tick); queued = false }
     })
 }
 
