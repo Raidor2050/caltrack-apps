@@ -159,14 +159,14 @@ if [ "$MODE" = update ]; then
     adb shell input keyevent $(printf '67 %.0s' $(seq 1 160)); adb shell input text "$1"; adb shell input keyevent 111; sleep 0.5
     tap '^Check for updates$' 4 || { fail "couldn't tap Check for updates"; return 1; }
     sleep 6; show "after check"
-    has 'Version 1\.3\.1 is ready' || { fail "1.3.1 wasn't offered from $1"; return 1; }
+    has 'Version 9\.9\.9 is ready' || { fail "the test update wasn't offered from $1"; return 1; }
     tap 'Download and install' 4 || { fail "no Download and install"; return 1; }
     sleep 12
   }
   # 1) tampered file: refused, app still alive, still 1.3
   try_update "${UPDATE_BASE}bad/" && { show "after tampered"; has "couldn.t be checked|couldn.t be unlocked|damaged" && log "tampered update refused" || fail "tampered update: no refusal message"; }
   alive $PR || fail "app died on the tampered update"
-  adb shell dumpsys package $PR | grep -q "versionName=1.3$" || fail "version changed after the tampered update"
+  adb shell dumpsys package $PR | grep -q "versionName=9.9.9" && fail "version changed after the tampered update"
   shot update-tampered
   # 2) genuine encrypted 1.3.1: Android's confirm dialog, then installed with data kept
   if try_update "${UPDATE_BASE}good/"; then
@@ -174,7 +174,7 @@ if [ "$MODE" = update ]; then
     sleep 20
   fi
   V=$(adb shell dumpsys package $PR | grep -m1 versionName | tr -d ' \r'); log "after update: $V"
-  [ "$V" = "versionName=1.3.1" ] && log "updated to 1.3.1" || fail "not updated to 1.3.1 ($V)"
+  [ "$V" = "versionName=9.9.9" ] && log "updated to the encrypted test version" || fail "not updated to the test version ($V)"
   launch $PR; sleep 2; show "after update"; shot update-after
   has 'Raiyan' && log "data kept (Raiyan's profile still there)" || fail "profile missing after the update"
   save_logcat update

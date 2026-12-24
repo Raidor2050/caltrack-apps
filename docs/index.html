@@ -4,11 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>CalTrack · eat well, together</title>
-<meta name="description" content="CalTrack is a cute calorie tracker, meal planner, grocery budget and water buddy for two, with Pip cheering you on. Two Android apps that sync by themselves and send each other little nudges.">
+<meta name="description" content="CalTrack is a cute calorie tracker for two: snap-a-photo logging, a shared meal plan with groceries in Taka, fasting, water, sleep and steps, goals, shared to-do lists and little nudges, with Pip cheering you on. Two Android apps that sync by themselves.">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://raidor2050.github.io/caltrack-apps/">
 <meta property="og:title" content="CalTrack · eat well, together">
-<meta property="og:description" content="Snap meals, plan the week, drink your water and nudge each other with love. Two Android apps, synced automatically.">
-<meta property="og:image" content="pip.svg">
+<meta property="og:description" content="Snap meals, plan the week, fast, sleep, move and nudge each other with love. Two Android apps, synced automatically, with Pip along for the ride.">
+<meta property="og:image" content="https://raidor2050.github.io/caltrack-apps/pip.svg">
+<meta name="twitter:card" content="summary">
 <meta name="theme-color" content="#FFF8F1" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#14131C" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="pip.svg" type="image/svg+xml">
@@ -17,25 +19,60 @@
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+<div class="progress" aria-hidden="true"></div>
 
-<!-- Pip, defined once, reused everywhere -->
-<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
   <defs>
     <radialGradient id="pipBody" cx="40%" cy="30%" r="75%">
       <stop offset="0" stop-color="#FF9A7E"/><stop offset=".55" stop-color="#FF6B4A"/><stop offset="1" stop-color="#E8502F"/>
     </radialGradient>
-    <path id="heartP" d="M0 4C-3-1-10 0-10 6c0 5 6 9 10 12 4-3 10-7 10-12 0-6-7-7-10-2z"/>
   </defs>
 </svg>
 
+<!-- Pip rig: cloned by app.js into every .pip-host -->
+<template id="pipTpl">
+  <svg class="pip" viewBox="-100 -215 200 235" aria-hidden="true" focusable="false">
+    <ellipse class="p-sh" cx="0" cy="4" rx="58" ry="8"/>
+    <g class="p-root">
+      <g class="p-sp">
+        <path d="M0 2Q-4-14 0-30" stroke="#D9472A" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <g class="p-lv" transform="translate(0 -30)">
+          <path d="M0 0Q12-10 26 0Q12 10 0 0Z" transform="rotate(-132)" fill="#22C49A"/>
+          <path d="M0 0Q12-10 26 0Q12 10 0 0Z" transform="rotate(-44) scale(.8)" fill="#2BD3A6"/>
+        </g>
+      </g>
+      <ellipse cx="-26" cy="-4" rx="17" ry="9" fill="#D9472A"/>
+      <ellipse cx="26" cy="-4" rx="17" ry="9" fill="#D9472A"/>
+      <g class="p-sq">
+        <path d="M0-148C40-148 58-120 60-92C62-70 74-56 74-34C74-10 46 0 0 0C-46 0-74-10-74-34C-74-56-62-70-60-92C-58-120-40-148 0-148Z" fill="url(#pipBody)"/>
+        <ellipse class="p-belly" cx="0" cy="-36" rx="44" ry="24" fill="#FFD9CC" opacity=".55"/>
+        <ellipse cx="-29" cy="-125" rx="14" ry="11" transform="rotate(-28 -29 -125)" fill="#fff" opacity=".25"/>
+        <g class="p-face">
+          <g class="p-open">
+            <g class="p-eye" data-cx="-24"><ellipse cx="-24" cy="-96" rx="14" ry="17" fill="#fff"/><g class="p-pu"><circle cx="-23" cy="-94" r="8" fill="#1D1B2C"/><circle cx="-20" cy="-98" r="3" fill="#fff"/></g></g>
+            <g class="p-eye" data-cx="24"><ellipse cx="24" cy="-96" rx="14" ry="17" fill="#fff"/><g class="p-pu"><circle cx="25" cy="-94" r="8" fill="#1D1B2C"/><circle cx="28" cy="-98" r="3" fill="#fff"/></g></g>
+          </g>
+          <g class="p-happy" opacity="0" stroke="#1D1B2C" stroke-width="5" fill="none" stroke-linecap="round"><path d="M-35-92Q-24-108-13-92"/><path d="M13-92Q24-108 35-92"/></g>
+          <g class="p-shut" opacity="0" stroke="#1D1B2C" stroke-width="5" fill="none" stroke-linecap="round"><path d="M-35-97Q-24-88-13-97"/><path d="M13-97Q24-88 35-97"/></g>
+          <ellipse cx="-45" cy="-72" rx="9" ry="5.5" fill="#FF3D72" opacity=".35"/>
+          <ellipse cx="45" cy="-72" rx="9" ry="5.5" fill="#FF3D72" opacity=".35"/>
+          <path class="m-smile" d="M-11-74Q0-63 11-74" stroke="#1D1B2C" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+          <g class="m-big" opacity="0"><path d="M-15-78L15-78Q15-57 0-57Q-15-57-15-78Z" fill="#1D1B2C"/><ellipse cx="0" cy="-62" rx="7" ry="4" fill="#FF7A8A"/></g>
+          <g class="m-o" opacity="0"><ellipse cx="0" cy="0" rx="7" ry="9" fill="#1D1B2C"/></g>
+          <circle class="m-kiss" opacity="0" cx="3" cy="-71" r="4.5" stroke="#1D1B2C" stroke-width="4" fill="none"/>
+        </g>
+        <g class="p-al"><ellipse cx="0" cy="15" rx="10" ry="17" fill="#D9472A"/></g>
+        <g class="p-ar"><ellipse cx="0" cy="15" rx="10" ry="17" fill="#D9472A"/></g>
+      </g>
+    </g>
+  </svg>
+</template>
+
 <header class="nav" id="top">
-  <a class="brand" href="#top" aria-label="CalTrack, back to top">
-    <img src="pip.svg" width="30" height="30" alt="">
-    <span>CalTrack</span>
-  </a>
+  <a class="brand" href="#top" aria-label="CalTrack, back to top"><img src="pip.svg" width="30" height="34" alt=""><span>CalTrack</span></a>
   <nav aria-label="Sections">
-    <a href="#features">Features</a>
-    <a href="#two">For two</a>
+    <a href="#log">Features</a>
+    <a href="#todo">Together</a>
     <a href="#install">Install</a>
     <a class="nav-cta" href="#get">Download</a>
   </nav>
@@ -45,11 +82,11 @@
 
 <!-- HERO -->
 <section class="hero" aria-labelledby="hero-title">
-  <div class="blobs" aria-hidden="true"><i></i><i></i><i></i></div>
+  <div class="sky" aria-hidden="true"><i></i><i></i><i></i></div>
   <div class="hero-copy">
     <p class="eyebrow"><span class="dot"></span> Android · made for two</p>
-    <h1 id="hero-title">Eat well,<br><span class="hl">together.</span></h1>
-    <p class="lede">Snap a meal, plan the week around your own staples, keep groceries on budget, drink your water and move a little, with Pip cheering you both on.</p>
+    <h1 id="hero-title"><span class="w">Eat</span> <span class="w">well,</span><br><span class="w hl">together.</span></h1>
+    <p class="lede">Snap a meal, plan the week around your own dishes, fast, sleep, move and keep each other going, with Pip hopping along beside you.</p>
     <div class="dl-row" role="group" aria-label="Downloads">
       <a class="dl dl-raiyan" href="#get" data-app="raiyan" aria-controls="dl-note">
         <span class="dl-ico" aria-hidden="true">💌</span>
@@ -63,188 +100,281 @@
     <p class="dl-note" role="status" hidden>New installs come straight from Raiyan. Once installed, updates arrive safely inside the app's Settings.</p>
     <p class="fine">Free · no account · encrypted updates arrive in the app</p>
   </div>
-
   <div class="hero-pip">
-    <button class="pip-btn" id="pipBtn" type="button" aria-label="Pip, the CalTrack mascot. Tap to say hi.">
-      <svg class="pip" viewBox="0 0 220 240" role="img" aria-labelledby="pipTitle">
-        <title id="pipTitle">Pip, a round coral blob with big eyes, waving hello</title>
-        <ellipse class="pip-shadow" cx="110" cy="226" rx="58" ry="9"/>
-        <g class="pip-bob">
-          <g class="pip-arm-l"><ellipse cx="44" cy="150" rx="15" ry="22" fill="#E8502F"/></g>
-          <g class="pip-arm-r"><ellipse cx="176" cy="150" rx="15" ry="22" fill="#E8502F"/></g>
-          <path d="M110 34C160 34 192 78 192 136c0 54-34 82-82 82S28 190 28 136C28 78 60 34 110 34z" fill="url(#pipBody)"/>
-          <path d="M96 36c-4-14 6-24 16-22-8 6-8 14-4 22z" fill="#22C49A"/>
-          <ellipse cx="110" cy="170" rx="46" ry="34" fill="#FFD9CC" opacity=".55"/>
-          <g class="pip-eyes">
-            <g class="eye"><ellipse cx="82" cy="118" rx="17" ry="20" fill="#fff"/><circle class="pupil" cx="84" cy="121" r="9" fill="#1D1B2C"/><circle cx="88" cy="116" r="3.2" fill="#fff"/></g>
-            <g class="eye"><ellipse cx="138" cy="118" rx="17" ry="20" fill="#fff"/><circle class="pupil" cx="140" cy="121" r="9" fill="#1D1B2C"/><circle cx="144" cy="116" r="3.2" fill="#fff"/></g>
-          </g>
-          <g class="pip-hearts" fill="#FF3D72">
-            <use href="#heartP" transform="translate(82 112) scale(1.5)"/>
-            <use href="#heartP" transform="translate(138 112) scale(1.5)"/>
-          </g>
-          <ellipse cx="62" cy="146" rx="10" ry="6" fill="#FF3D72" opacity=".35"/>
-          <ellipse cx="158" cy="146" rx="10" ry="6" fill="#FF3D72" opacity=".35"/>
-          <path class="pip-mouth" d="M96 150q14 14 28 0" stroke="#1D1B2C" stroke-width="5" fill="none" stroke-linecap="round"/>
-        </g>
-      </svg>
+    <div class="orbit" aria-hidden="true"><span>🍛</span><span>💧</span><span>🥗</span><span>🌙</span><span>💗</span><span>👟</span></div>
+    <button class="pip-btn" id="pipBtn" type="button" aria-label="Pip, the CalTrack mascot. Tap to make Pip hop.">
+      <span class="pip-wrap"><span class="pip-host"><img src="pip.svg" width="220" height="258" alt=""></span><span class="fx"></span></span>
       <span class="bubble" id="pipSay" aria-live="polite">Hi! I'm Pip 👋</span>
     </button>
-    <span class="float f1" aria-hidden="true">🍛</span>
-    <span class="float f2" aria-hidden="true">💧</span>
-    <span class="float f3" aria-hidden="true">🥗</span>
-    <span class="float f4" aria-hidden="true">🏃</span>
-    <span class="float f5" aria-hidden="true">💗</span>
+  </div>
+  <div class="marquee" aria-hidden="true"><div>
+    <span>📸 Photo log</span><span>🗓️ Meal plan</span><span>🛒 Groceries ৳</span><span>⏱️ Fasting</span><span>🏆 Cook-offs</span><span>💧 Water</span><span>🏃 Exercise</span><span>🌙 Sleep</span><span>👟 Steps</span><span>🎯 Goals</span><span>✅ To-dos</span><span>💗 Nudges</span><span>🔄 Auto sync</span><span>🔒 Safe updates</span>
+    <span>📸 Photo log</span><span>🗓️ Meal plan</span><span>🛒 Groceries ৳</span><span>⏱️ Fasting</span><span>🏆 Cook-offs</span><span>💧 Water</span><span>🏃 Exercise</span><span>🌙 Sleep</span><span>👟 Steps</span><span>🎯 Goals</span><span>✅ To-dos</span><span>💗 Nudges</span><span>🔄 Auto sync</span><span>🔒 Safe updates</span>
+  </div></div>
+</section>
+
+<!-- 1 LOG -->
+<section class="sec" id="log" style="--c:var(--coral)" data-act="sniff" data-say="Sniff sniff… curry! 🍛" aria-labelledby="log-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">📸</span> Snap &amp; log</p>
+    <h2 id="log-t">Point, snap, done.</h2>
+    <p>Take a photo of your plate, pick the dish and set the grams. CalTrack does the calorie maths, from home-style rice and curry to a quick snack.</p>
+    <ul class="ticks"><li>Photo logging with portion sizes in grams</li><li>Familiar Bangladeshi dishes and your own favourites</li><li>Calories add up through the day</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="Phone camera framing a plate of curry and rice. The app recognises it, the portion is set to 350 grams, and about 525 calories are logged.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Log a meal</b><small>📷</small></p>
+      <div class="vf">
+        <span class="plate">🍛</span>
+        <i class="cn a"></i><i class="cn b"></i><i class="cn c"></i><i class="cn d"></i>
+        <i class="scan"></i><i class="flash"></i>
+      </div>
+      <div class="card res">
+        <p><b>Chicken curry &amp; rice</b><small>Found it!</small></p>
+        <div class="grams"><i class="gsel"></i><span>150 g</span><span>250 g</span><span>350 g</span></div>
+        <p class="kc"><span>≈ 225 kcal</span><span>≈ 375 kcal</span><span>≈ 525 kcal</span></p>
+      </div>
+      <p class="toast">Logged ✓ Pip is proud</p>
+    </div>
   </div>
 </section>
 
-<!-- DEMO PHONE -->
-<section class="demo" aria-labelledby="demo-title">
-  <div class="demo-copy reveal">
-    <p class="eyebrow">A peek inside</p>
-    <h2 id="demo-title">Little moments that add up</h2>
-    <ol class="demo-steps" id="demoSteps">
-      <li class="on"><button type="button" data-s="0"><b>Today at a glance</b><span>Calories, water and movement fill up as your day goes.</span></button></li>
-      <li><button type="button" data-s="1"><b>Snap your plate</b><span>Take a photo, pick the dish, done.</span></button></li>
-      <li><button type="button" data-s="2"><b>The week, planned</b><span>Meals built from the staples you already cook.</span></button></li>
-      <li><button type="button" data-s="3"><b>Love, delivered</b><span>A nudge from your person lands with a shower of hearts.</span></button></li>
-    </ol>
+<!-- 2 PLAN -->
+<section class="sec flip" id="plan" style="--c:var(--mint)" data-act="nod" data-say="Your dishes, your week 🗓️" aria-labelledby="plan-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">🗓️</span> Shared meal plan</p>
+    <h2 id="plan-t">A week of meals you actually cook.</h2>
+    <p>Plan together from your own staples and dishes. The grocery list builds itself from the plan and keeps an eye on the budget in Taka.</p>
+    <ul class="ticks"><li>One plan, shared between both apps</li><li>Groceries ticked off as you shop</li><li>Weekly food budget in ৳</li></ul>
   </div>
+  <div class="stage rv" role="img" aria-label="A shared weekly meal plan with home dishes, a grocery list being ticked off, and a budget bar at 1,850 of 2,500 Taka.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>This week</b><small>shared</small></p>
+      <ul class="week">
+        <li><b>Sat</b>Bhuna khichuri<i class="who r"></i></li>
+        <li><b>Sun</b>Rui fish curry<i class="who a"></i></li>
+        <li><b>Mon</b>Dal, rice &amp; bhaji<i class="who r"></i></li>
+        <li><b>Tue</b>Chicken roast<i class="who a"></i></li>
+        <li><b>Wed</b>Veg pulao<i class="who r"></i></li>
+        <i class="wk-hl"></i>
+      </ul>
+      <div class="card groc">
+        <p><b>Groceries</b></p>
+        <ul><li><i></i>Rice, 5 kg</li><li><i></i>Lentils</li><li><i></i>Onions &amp; garlic</li><li><i></i>Rui fish</li></ul>
+        <div class="bud"><span>৳ 1,850 of ৳ 2,500</span><div class="bar"><i></i></div></div>
+      </div>
+    </div>
+  </div>
+</section>
 
-  <div class="phone-wrap reveal">
-    <div class="phone" id="phone" role="img" aria-label="Animated preview of the CalTrack app showing the Today rings, logging a photo of a meal, the weekly meal plan and a love nudge notification.">
-      <div class="notch"></div>
-      <div class="scr">
-        <!-- 0 Today -->
-        <div class="scene s-today on">
-          <p class="s-top"><span>Today</span><small>Good morning ☀️</small></p>
-          <div class="rings">
-            <svg viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="rb" cx="60" cy="60" r="52"/><circle class="rf r1" cx="60" cy="60" r="52"/>
-              <circle class="rb" cx="60" cy="60" r="40"/><circle class="rf r2" cx="60" cy="60" r="40"/>
-              <circle class="rb" cx="60" cy="60" r="28"/><circle class="rf r3" cx="60" cy="60" r="28"/>
-            </svg>
-            <div class="rl"><b>1,240</b><small>of 1,800 kcal</small></div>
-          </div>
-          <div class="chips3">
-            <span class="c-cal">🔥 Food</span><span class="c-wat">💧 1.5 L</span><span class="c-mov">🏃 24 min</span>
-          </div>
-          <div class="card mealrow"><span>🍳</span><p><b>Breakfast</b><small>Paratha &amp; egg</small></p><em>410</em></div>
-          <div class="card mealrow"><span>🍛</span><p><b>Lunch</b><small>Rice, dal, bhaji</small></p><em>620</em></div>
-        </div>
-        <!-- 1 Photo -->
-        <div class="scene s-photo">
-          <p class="s-top"><span>Log a meal</span><small>📷 Camera</small></p>
-          <div class="viewfinder">
-            <div class="plate"><span>🍲</span></div>
-            <i class="corner a"></i><i class="corner b"></i><i class="corner c"></i><i class="corner d"></i>
-            <div class="flash"></div>
-          </div>
-          <div class="card found"><span>🍲</span><p><b>Chicken curry &amp; rice</b><small>1 plate</small></p><em>+520</em></div>
-          <div class="pill-ok">Logged! Pip is proud 🎉</div>
-        </div>
-        <!-- 2 Plan -->
-        <div class="scene s-plan">
-          <p class="s-top"><span>This week</span><small>৳ on budget</small></p>
-          <div class="week">
-            <div class="day"><b>Sat</b><i>🍛</i><i>🥗</i></div>
-            <div class="day"><b>Sun</b><i>🐟</i><i>🍚</i></div>
-            <div class="day"><b>Mon</b><i>🥘</i><i>🍳</i></div>
-            <div class="day"><b>Tue</b><i>🍗</i><i>🥦</i></div>
-          </div>
-          <div class="card budget"><p><b>Groceries</b><small>This week</small></p><div class="bar"><i></i></div><em>৳ 2,350</em></div>
-          <div class="card cook"><span>🏆</span><p><b>Friday cook-off</b><small>Cheat day, who cooks better?</small></p></div>
-        </div>
-        <!-- 3 Nudge -->
-        <div class="scene s-nudge">
-          <p class="s-top"><span>Today</span><small>Afra's phone</small></p>
-          <div class="notif"><img src="pip.svg" width="28" height="28" alt=""><p><b>Raiyan sent you ❤️</b><small>"I love you. Did you have lunch?"</small></p></div>
-          <svg class="pip-mini" viewBox="0 0 220 240" aria-hidden="true"><use href="#pipMini"/></svg>
-          <div class="nudge-btns"><span>💧 Water</span><span>🍛 Meal</span><span class="love">❤️ Love</span></div>
-          <div class="hearts" id="phoneHearts" aria-hidden="true"></div>
+<!-- 3 FAST -->
+<section class="sec" id="fast" style="--c:var(--plum)" data-act="peek" data-say="Almost time to eat… ⏱️" aria-labelledby="fast-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">⏱️</span> Intermittent fasting</p>
+    <h2 id="fast-t">Your eating window, at a glance.</h2>
+    <p>Pick a rhythm like 16:8 and set your eating window. The ring shows where you are, and a gentle reminder lets you know when it opens and closes.</p>
+    <ul class="ticks"><li>Fasting timer ring</li><li>Eating window you choose</li><li>Reminders at the start and end</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="A fasting ring for 16:8. The eating window from 12 PM to 8 PM is green, and a marker moves from fasting into the eating window.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Fasting</b><small>16:8</small></p>
+      <div class="ring">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <circle cx="100" cy="100" r="80" class="rg-t"/>
+          <circle cx="100" cy="100" r="80" class="rg-f" transform="rotate(210 100 100)"/>
+          <circle cx="100" cy="100" r="80" class="rg-e" transform="rotate(90 100 100)"/>
+          <g class="knob"><circle cx="180" cy="100" r="11"/><circle cx="180" cy="100" r="5" class="kn-in"/></g>
+          <text x="100" y="18" class="hr">12 AM</text><text x="100" y="192" class="hr">12 PM</text>
+        </svg>
+        <div class="rg-l"><p class="sa"><b>15h 20m</b><small>fasting</small></p><p class="sb"><b>Open 🍽️</b><small>eating window</small></p></div>
+      </div>
+      <div class="chips"><span>Window 12 PM – 8 PM</span><span>🔔 On</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- 4 CHEAT -->
+<section class="sec flip" id="cheat" style="--c:var(--sun)" data-act="hop" data-say="Cook-off time! 🏆" aria-labelledby="cheat-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">🏆</span> Cheat days &amp; cook-offs</p>
+    <h2 id="cheat-t">A treat day, and a friendly rivalry.</h2>
+    <p>Mark a cheat day or just a cheat meal, so treats are planned, not guilty. Then turn it into a cook-off and crown the household chef.</p>
+    <ul class="ticks"><li>Cheat day and cheat-meal day</li><li>Cook-offs with votes</li><li>Your plan stays on track</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="A week strip with a cheat meal on Wednesday and a cheat day on Friday, and a cook-off between Raiyan and Afra with hearts as votes and a bouncing trophy.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Treats</b><small>this week</small></p>
+      <div class="strip"><span>Sa</span><span>Su</span><span>Mo</span><span>Tu</span><span class="cm">We<i>🍕</i></span><span>Th</span><span class="cd">Fr<i>🎉</i></span></div>
+      <div class="card cook">
+        <span class="tro">🏆</span>
+        <p><b>Friday cook-off</b><small>Who cooks better?</small></p>
+        <div class="vs">
+          <div class="chef r"><span>🍲</span><b>Raiyan</b><i class="v">❤️</i><i class="v">❤️</i></div>
+          <em>vs</em>
+          <div class="chef a"><span>🍗</span><b>Afra</b><i class="v">❤️</i><i class="v">❤️</i></div>
         </div>
       </div>
-      <div class="dots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i></div>
     </div>
   </div>
 </section>
 
-<!-- FEATURES -->
-<section class="features" id="features" aria-labelledby="feat-title">
-  <div class="sec-head reveal">
-    <p class="eyebrow">Everything in one cosy place</p>
-    <h2 id="feat-title">Small taps, healthy habits</h2>
+<!-- 5 MOVE -->
+<section class="sec" id="move" style="--c:var(--sky)" data-act="bounce" data-say="Glug glug, hop hop! 💧" aria-labelledby="move-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">💧</span> Water &amp; exercise</p>
+    <h2 id="move-t">Drink up, move a little.</h2>
+    <p>Tap a glass to log water and watch it fill. Each day brings a small, doable suggestion for staying active and hydrated.</p>
+    <ul class="ticks"><li>One-tap water log</li><li>Exercise log balances your day</li><li>Daily suggestions that fit</li></ul>
   </div>
-  <ul class="grid">
-    <li class="feat reveal" style="--c:var(--coral)"><span class="fi">📸</span><h3>Photo food log</h3><p>Snap a plate, pick from Bangladeshi favourites and more, and your calories add up by themselves.</p></li>
-    <li class="feat reveal" style="--c:var(--mint)"><span class="fi">🗓️</span><h3>Meal planner for two</h3><p>A shared week built around the household's own staples, so planning feels like home.</p></li>
-    <li class="feat reveal" style="--c:var(--sun)"><span class="fi">🛒</span><h3>Groceries &amp; budget</h3><p>A shopping list from your plan, with the food budget kept in Taka (৳).</p></li>
-    <li class="feat reveal" style="--c:var(--sky)"><span class="fi">💧</span><h3>Water</h3><p>Tap a glass, watch Pip fill up. Gentle reminders when you forget.</p></li>
-    <li class="feat reveal" style="--c:var(--plum)"><span class="fi">🏃</span><h3>Exercise</h3><p>Log walks, workouts and stretches, and see how they balance your day.</p></li>
-    <li class="feat reveal" style="--c:var(--teal)"><span class="fi">🎯</span><h3>Goals</h3><p>Pick a pace that suits you. Rings and streaks show how you're doing.</p></li>
-    <li class="feat reveal" style="--c:var(--rose)"><span class="fi">⏱️</span><h3>Fasting window</h3><p>Set your eating window and Pip counts it down with you.</p></li>
-    <li class="feat reveal" style="--c:var(--coral)"><span class="fi">🏆</span><h3>Cheat-day cook-offs</h3><p>Once a week, cook something special and crown the household chef.</p></li>
-    <li class="feat reveal" style="--c:var(--mint)"><span class="fi">🔔</span><h3>Friendly reminders</h3><p>Nudges to eat, drink water and move, at times that fit your day.</p></li>
-  </ul>
+  <div class="stage rv" role="img" aria-label="A water glass filling to 6 of 8 glasses, and suggestion cards for a brisk walk, a stretch and badminton.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Water</b><small>6 of 8</small></p>
+      <div class="glass"><div class="water"><svg viewBox="0 0 240 20" preserveAspectRatio="none" aria-hidden="true"><path d="M0 10Q30 0 60 10T120 10T180 10T240 10V20H0Z"/></svg><i></i><i></i><i></i></div></div>
+      <p class="plus"><span>+ 1 glass</span></p>
+      <div class="card sug">
+        <small>Today's idea</small>
+        <div class="sg"><p>🚶 25-minute brisk walk</p><p>🧘 10-minute stretch</p><p>🏸 Badminton, 30 minutes</p></div>
+      </div>
+    </div>
+  </div>
 </section>
 
-<!-- FOR TWO -->
-<section class="two" id="two" aria-labelledby="two-title">
-  <div class="sec-head reveal">
-    <p class="eyebrow">Made for two</p>
-    <h2 id="two-title">Two apps, one little team</h2>
-    <p class="sub">Raiyan's and Afra's apps find each other and stay in sync by themselves. No codes, no pairing. Then send a nudge whenever you like.</p>
+<!-- 6 SLEEP -->
+<section class="sec flip" id="sleep" style="--c:var(--plum)" data-act="yawn" data-say="*yaaawn*… sleepy 🌙" aria-labelledby="sleep-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">🌙</span> Sleep &amp; steps</p>
+    <h2 id="sleep-t">Rest and steps, filled in for you.</h2>
+    <p>Sleep and step counts come in from Samsung Health and Google Fit through Health Connect, so there is nothing to type. Health Connect is built into Android 14 and newer.</p>
+    <ul class="ticks"><li>Sleep tracking, night by night</li><li>Steps from Samsung Health or Google Fit</li><li>Via Health Connect on Android 14+</li></ul>
   </div>
-
-  <div class="duo reveal" id="duo" role="img" aria-label="Two phones, one teal for Raiyan and one rose for Afra, syncing. Nudges for water, meals and love fly between them.">
-    <div class="mini-phone mp-r">
-      <div class="mp-head"><svg viewBox="0 0 220 240" aria-hidden="true"><use href="#pipMini"/></svg><b>Raiyan</b></div>
-      <div class="mp-ring"><i style="--p:.72"></i></div>
-      <div class="mp-line"><span>💧</span><i style="--p:.6"></i></div>
-      <div class="mp-line"><span>🍛</span><i style="--p:.8"></i></div>
-      <div class="mp-toast" data-side="r"></div>
-    </div>
-
-    <div class="link" aria-hidden="true">
-      <svg viewBox="0 0 200 60" preserveAspectRatio="none"><path id="linkPath" d="M0 30 C 60 0, 140 60, 200 30" /></svg>
-      <span class="sync">🔄 synced</span>
-      <div class="flyers" id="flyers"></div>
-    </div>
-
-    <div class="mini-phone mp-a">
-      <div class="mp-head"><svg viewBox="0 0 220 240" aria-hidden="true"><use href="#pipMini"/></svg><b>Afra</b></div>
-      <div class="mp-ring"><i style="--p:.58"></i></div>
-      <div class="mp-line"><span>💧</span><i style="--p:.45"></i></div>
-      <div class="mp-line"><span>🍛</span><i style="--p:.7"></i></div>
-      <div class="mp-toast" data-side="a"></div>
+  <div class="stage rv" role="img" aria-label="Sleep bars for the week with a moon and floating Zs, a step count of 8,432, and data flowing from Samsung Health and Google Fit through Health Connect into CalTrack.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Rest</b><small>last 7 nights</small></p>
+      <div class="card slp">
+        <span class="moon">🌙<i>z</i><i>z</i><i>z</i></span>
+        <p><b>7h 20m</b><small>last night</small></p>
+        <div class="bars"><i style="--h:.7"></i><i style="--h:.85"></i><i style="--h:.6"></i><i style="--h:.9"></i><i style="--h:.75"></i><i style="--h:.8"></i><i style="--h:.88"></i></div>
+      </div>
+      <div class="card stp">
+        <p><b>8,432</b><small>steps today</small></p>
+        <div class="feet"><span>👣</span></div>
+        <div class="bar"><i></i></div>
+      </div>
+      <div class="flow"><span>Samsung Health</span><span>Google Fit</span><i class="dotf"></i><i class="dotf"></i><b>Health Connect → CalTrack</b></div>
     </div>
   </div>
+</section>
 
-  <ul class="nudges reveal">
-    <li><span>💧</span><b>"Drink some water!"</b><small>When the other's glass is low</small></li>
-    <li><span>🍛</span><b>"Did you eat?"</b><small>When a meal was skipped</small></li>
-    <li><span>❤️</span><b>"I love you"</b><small>Just because</small></li>
-  </ul>
+<!-- 7 GOALS -->
+<section class="sec" id="goals" style="--c:var(--teal)" data-act="cheer" data-say="You did it! ⭐" aria-labelledby="goals-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">🎯</span> Goals &amp; progress</p>
+    <h2 id="goals-t">Little wins, every day.</h2>
+    <p>Set goals at a pace that suits you. Bars fill, streaks grow and Pip throws a tiny party when you hit them.</p>
+    <ul class="ticks"><li>Food, water, steps and sleep goals</li><li>Streaks and weekly progress</li><li>Celebrations that feel good</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="Goal bars for food, water, steps and sleep filling up, a 12-day streak flame, and a goal reached badge with confetti.">
+    <div class="blob"></div>
+    <div class="ph">
+      <p class="ph-top"><b>Goals</b><small>today</small></p>
+      <div class="card gl">
+        <p><span>🔥 Food</span><i class="bar"><i style="--p:.92"></i></i></p>
+        <p><span>💧 Water</span><i class="bar"><i style="--p:.75"></i></i></p>
+        <p><span>👟 Steps</span><i class="bar"><i style="--p:.84"></i></i></p>
+        <p><span>🌙 Sleep</span><i class="bar"><i style="--p:1"></i></i></p>
+      </div>
+      <div class="card strk"><span class="flame">🔥</span><p><b>12-day streak</b><small>Keep it going!</small></p></div>
+      <div class="badge">⭐ Goal reached!</div>
+      <div class="confetti"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+    </div>
+  </div>
+</section>
+
+<!-- 8 TODO -->
+<section class="sec flip" id="todo" style="--c:var(--rose)" data-act="nod" data-say="Next up, I'll remind you ⏰" aria-labelledby="todo-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">✅</span> To-do lists, together</p>
+    <h2 id="todo-t">See each other's lists. Plan the day as one.</h2>
+    <p>Raiyan can see Afra's list and Afra can see Raiyan's. Plan your days together on a shared day plan, and get a reminder when the next item is coming up.</p>
+    <ul class="ticks"><li>Your list, visible to each other</li><li>A shared day plan with times</li><li>Notifications for what's next</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="Raiyan's list in teal and Afra's list in rose, items being ticked, and a shared day plan with a reminder: up next, grocery run at 5:30 PM.">
+    <div class="blob"></div>
+    <div class="ph tall">
+      <p class="noti">⏰ <b>Up next · 5:30 PM</b> Grocery run together</p>
+      <p class="ph-top"><b>To-dos</b><small>shared</small></p>
+      <div class="lists">
+        <div class="card ls r"><b>Raiyan</b><p><i></i>Buy onions</p><p><i></i>Evening walk</p><p><i></i>Fix the shelf</p></div>
+        <div class="card ls a"><b>Afra</b><p><i></i>Water plants</p><p><i></i>Call home</p><p><i></i>Pick a recipe</p></div>
+      </div>
+      <div class="card day"><b>Our day</b>
+        <p><time>9:00</time>Breakfast together</p>
+        <p><time>13:00</time>Lunch</p>
+        <p class="nx"><time>17:30</time>Grocery run</p>
+        <p><time>20:00</time>Cook-off night</p>
+        <i class="now"></i>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 9 NUDGES -->
+<section class="sec wide" id="nudges" style="--c:var(--rose)" data-act="heart" data-say="Mwah! 💗" aria-labelledby="nudge-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">💗</span> Reminders &amp; nudges</p>
+    <h2 id="nudge-t">Little love notes, delivered.</h2>
+    <p>Set reminders for meals, water and more, and send each other a cute nudge with one tap: "I love you", "drink some water", "time to eat".</p>
+  </div>
+  <div class="duo rv" role="img" aria-label="Two phones, teal for Raiyan and rose for Afra. A heart, a water drop and a meal fly between them as nudges.">
+    <div class="mini r"><b>Raiyan</b><svg viewBox="-100 -215 200 235" aria-hidden="true"><use href="#pipStatic"/></svg><p class="mt m2">💧 Drink some water!</p></div>
+    <div class="lane" aria-hidden="true">
+      <span class="fl f1"><i>❤️</i></span><span class="fl f2"><i>💧</i></span><span class="fl f3"><i>🍛</i></span>
+    </div>
+    <div class="mini a"><b>Afra</b><svg viewBox="-100 -215 200 235" aria-hidden="true"><use href="#pipStatic"/></svg><p class="mt m1">❤️ I love you</p><p class="mt m3">🍛 Time to eat!</p></div>
+  </div>
+</section>
+
+<!-- 10 SYNC + UPDATES -->
+<section class="sec" id="sync" style="--c:var(--teal)" data-act="wave" data-say="Hi from the other phone! 👋" aria-labelledby="sync-t">
+  <div class="copy rv">
+    <p class="eyebrow"><span class="ic">🔄</span> Sync &amp; updates</p>
+    <h2 id="sync-t">It just stays in step.</h2>
+    <p>The two apps find each other and sync automatically. No pairing, no codes. New versions arrive inside the app, travel encrypted and are checked before they install.</p>
+    <ul class="ticks"><li>Automatic sync, no pairing</li><li>Encrypted in-app updates</li><li>Each update verified as genuine</li></ul>
+  </div>
+  <div class="stage rv" role="img" aria-label="A teal and a rose phone syncing with dots passing between them, and an encrypted update downloading, verified and installed.">
+    <div class="blob"></div>
+    <div class="cards2">
+      <div class="card syn"><div class="pp"><span class="r"></span><i class="sd s1"></i><i class="sd s2"></i><i class="sd s3"></i><span class="a"></span></div><p><b><span class="spin">🔄</span> Synced just now</b><small>no pairing needed</small></p></div>
+      <div class="card upd"><p><b>📦🔒 Update ready</b><small>Settings › Updates</small></p><div class="bar"><i></i></div><p class="ok">✓ Verified &amp; installed</p></div>
+    </div>
+  </div>
 </section>
 
 <!-- INSTALL -->
 <section class="install" id="install" aria-labelledby="inst-title">
-  <div class="sec-head reveal">
+  <div class="sec-head rv">
     <p class="eyebrow">Ready in a minute</p>
     <h2 id="inst-title">How to install</h2>
   </div>
   <ol class="steps">
-    <li class="step reveal"><span class="n">1</span><h3>Get your app from Raiyan</h3><p>Raiyan sends each of you your own app file. Raiyan's is teal, Afra's is rose.</p></li>
-    <li class="step reveal"><span class="n">2</span><h3>Allow this install</h3><p>If Android asks, allow installs from your chat or Files app for this one file.</p></li>
-    <li class="step reveal"><span class="n">3</span><h3>Open and say hi</h3><p>Open CalTrack, meet Pip and set your goals. Your two apps sync by themselves.</p></li>
-    <li class="step reveal"><span class="n">4</span><h3>Updates come to you</h3><p>New versions show up inside the app, under Settings. They travel encrypted, and the app checks each one is genuine before it installs.</p></li>
+    <li class="step rv"><span class="n">1</span><h3>Get your app from Raiyan</h3><p>Raiyan sends each of you your own app file. Raiyan's is teal, Afra's is rose.</p></li>
+    <li class="step rv"><span class="n">2</span><h3>Allow this install</h3><p>If Android asks, allow installs from your chat or Files app for this one file.</p></li>
+    <li class="step rv"><span class="n">3</span><h3>Open and say hi</h3><p>Open CalTrack, meet Pip and set your goals. Your two apps sync by themselves.</p></li>
+    <li class="step rv"><span class="n">4</span><h3>Updates come to you</h3><p>New versions show up inside the app, under Settings. They travel encrypted, and the app checks each one is genuine before it installs.</p></li>
   </ol>
 </section>
 
 <!-- GET -->
 <section class="get" id="get" aria-labelledby="get-title">
-  <div class="get-card reveal">
-    <svg class="get-pip" viewBox="0 0 220 240" aria-hidden="true"><use href="#pipMini"/></svg>
+  <div class="get-card rv">
+    <div class="get-pip pip-wrap" aria-hidden="true"><span class="pip-host"><img src="pip.svg" width="120" height="141" alt=""></span><span class="fx"></span></div>
     <h2 id="get-title">Pick your app</h2>
     <p>Each of you gets your own app in your own colour.</p>
     <div class="dl-row" role="group" aria-label="Downloads">
@@ -258,27 +388,33 @@
       </a>
     </div>
     <p class="dl-note" id="dl-note" role="status" hidden>New installs come straight from Raiyan. Once installed, updates arrive safely inside the app's Settings.</p>
-    <p class="fine">Android 8 or newer</p>
+    <p class="fine">Android 8 or newer · sleep and steps need Android 14 or newer</p>
   </div>
 </section>
 </main>
 
 <footer class="foot">
-  <img src="pip.svg" width="26" height="26" alt="">
+  <img src="pip.svg" width="26" height="30" alt="">
   <p>CalTrack · made with 💗 for two</p>
   <a href="#top">Back to top ↑</a>
 </footer>
 
-<!-- small Pip for reuse -->
-<svg width="0" height="0" class="defs" aria-hidden="true" focusable="false">
-  <symbol id="pipMini" viewBox="0 0 220 240">
-    <ellipse cx="44" cy="150" rx="15" ry="22" fill="#E8502F"/><ellipse cx="176" cy="150" rx="15" ry="22" fill="#E8502F"/>
-    <path d="M110 34C160 34 192 78 192 136c0 54-34 82-82 82S28 190 28 136C28 78 60 34 110 34z" fill="url(#pipBody)"/>
-    <path d="M96 36c-4-14 6-24 16-22-8 6-8 14-4 22z" fill="#22C49A"/>
-    <ellipse cx="82" cy="118" rx="17" ry="20" fill="#fff"/><circle cx="84" cy="121" r="9" fill="#1D1B2C"/><circle cx="88" cy="116" r="3.2" fill="#fff"/>
-    <ellipse cx="138" cy="118" rx="17" ry="20" fill="#fff"/><circle cx="140" cy="121" r="9" fill="#1D1B2C"/><circle cx="144" cy="116" r="3.2" fill="#fff"/>
-    <ellipse cx="62" cy="146" rx="10" ry="6" fill="#FF3D72" opacity=".35"/><ellipse cx="158" cy="146" rx="10" ry="6" fill="#FF3D72" opacity=".35"/>
-    <path d="M96 150q14 14 28 0" stroke="#1D1B2C" stroke-width="5" fill="none" stroke-linecap="round"/>
+<!-- Pip companion: follows you down the page and reacts to each section -->
+<div class="guide" aria-hidden="true">
+  <p class="g-bub"></p>
+  <div class="pip-wrap"><span class="pip-host"><img src="pip.svg" width="72" height="85" alt=""></span><span class="fx"></span></div>
+</div>
+
+<svg class="defs" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="pipStatic" viewBox="-100 -215 200 235">
+    <path d="M0-146Q-4-162 0-178" stroke="#D9472A" stroke-width="5" fill="none" stroke-linecap="round"/>
+    <path d="M0 0Q12-10 26 0Q12 10 0 0Z" transform="translate(0 -178) rotate(-132)" fill="#22C49A"/>
+    <path d="M0 0Q12-10 26 0Q12 10 0 0Z" transform="translate(0 -178) rotate(-44) scale(.8)" fill="#22C49A"/>
+    <path d="M0-148C40-148 58-120 60-92C62-70 74-56 74-34C74-10 46 0 0 0C-46 0-74-10-74-34C-74-56-62-70-60-92C-58-120-40-148 0-148Z" fill="url(#pipBody)"/>
+    <ellipse cx="-24" cy="-96" rx="14" ry="17" fill="#fff"/><ellipse cx="24" cy="-96" rx="14" ry="17" fill="#fff"/>
+    <circle cx="-23" cy="-94" r="8" fill="#1D1B2C"/><circle cx="25" cy="-94" r="8" fill="#1D1B2C"/>
+    <ellipse cx="-45" cy="-72" rx="9" ry="5.5" fill="#FF3D72" opacity=".35"/><ellipse cx="45" cy="-72" rx="9" ry="5.5" fill="#FF3D72" opacity=".35"/>
+    <path d="M-11-74Q0-63 11-74" stroke="#1D1B2C" stroke-width="4.5" fill="none" stroke-linecap="round"/>
   </symbol>
 </svg>
 <script src="app.js" defer></script>
