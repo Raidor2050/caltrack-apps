@@ -1,0 +1,20 @@
+raiyan cold start TotalTime (ms): 1114 1135 1128
+raiyan-Today           frames=274   janky=2.55%  p50=16ms p90=24ms p99=32ms
+raiyan-Plan            frames=133   janky=6.02%  p50=16ms p90=17ms p99=129ms
+raiyan-Insights        frames=264   janky=4.55%  p50=16ms p90=25ms p99=65ms
+raiyan-Move            frames=245   janky=2.86%  p50=16ms p90=16ms p99=17ms
+raiyan-search          frames=15    janky=73.33%  p50=16ms p90=16ms p99=17ms
+afra cold start TotalTime (ms): 1074 1036 1044
+afra-Today             frames=267   janky=2.62%  p50=16ms p90=25ms p99=65ms
+afra-Plan              frames=140   janky=5.00%  p50=16ms p90=16ms p99=101ms
+afra-Insights          frames=259   janky=4.25%  p50=16ms p90=24ms p99=65ms
+afra-Move              frames=248   janky=3.23%  p50=16ms p90=16ms p99=16ms
+afra-search            frames=14    janky=85.71%  p50=16ms p90=16ms p99=16ms
+-- startup breakdown (last cold starts)
+startup: process→onCreate 42ms, store 24ms, build 28ms, layout+first draw 37ms
+startup: process→onCreate 40ms, store 20ms, build 25ms, layout+first draw 41ms
+startup: process→onCreate 41ms, store 26ms, build 30ms, layout+first draw 44ms
+startup: process→onCreate 40ms, store 21ms, build 26ms, layout+first draw 34ms
+startup: process→onCreate 41ms, store 21ms, build 26ms, layout+first draw 30ms
+startup: process→onCreate 41ms, store 22ms, build 28ms, layout+first draw 29ms
+-- slow screen refreshes / watchdog (count, message)
