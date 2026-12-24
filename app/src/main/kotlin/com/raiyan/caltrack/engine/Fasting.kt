@@ -18,17 +18,73 @@ data class EatWindow(val startHour: Int, val endHour: Int) {
     fun minutesSinceClose(minuteOfDay: Int): Int = if (contains(minuteOfDay)) 0 else ((minuteOfDay - endHour * 60) % 1440 + 1440) % 1440
 }
 
+/**
+ * Where a person is in their fasting cycle: fasting (or eating) since [since], until [until] (millis).
+ * [manual] = it follows a "Start fast now" / "End fast now" tap rather than the planned window.
+ */
+data class FastState(val fasting: Boolean, val since: Long, val until: Long, val goalHours: Int, val manual: Boolean) {
+    fun progress(now: Long): Float = if (until <= since) 0f else ((now - since).toFloat() / (until - since)).coerceIn(0f, 1f)
+    fun leftMs(now: Long): Long = (until - now).coerceAtLeast(0L)
+    fun elapsedMs(now: Long): Long = (now - since).coerceAtLeast(0L)
+}
+
 /** Intermittent fasting helpers (time-restricted eating). General guidance, not medical advice. */
 object Fasting {
+    private const val MIN = 60_000L
+    private const val HOUR = 3_600_000L
+    /** A tap older than this no longer steers the timer. */
+    private const val MAX_MANUAL = 48 * HOUR
 
     fun enabled(p: Person) = p.fastEnabled
 
     /** The person's eating window, or null when fasting is off. */
     fun window(p: Person): EatWindow? = if (!p.fastEnabled) null else EatWindow(p.eatStartHour.coerceIn(0, 23), p.eatEndHour.coerceIn(0, 23))
 
+    /** Planned fast length in hours (at least 1). */
+    fun goalHours(p: Person): Int = window(p)?.let { (24 - it.hours).coerceIn(1, 23) } ?: 16
+
+    private fun fmod(a: Long, b: Long): Long = ((a % b) + b) % b
+    private fun fmod(a: Int, b: Int): Int = ((a % b) + b) % b
+    private fun floorMin(t: Long) = t - fmod(t, MIN)
+    /** The first moment after [t] when the local clock reads [hour]:00. */
+    private fun nextAt(hour: Int, t: Long): Long {
+        val d = fmod(hour * 60 - Dates.minuteOfDay(t), 1440).let { if (it == 0) 1440 else it }
+        return floorMin(t) + d * MIN
+    }
+    fun nextOpenAfter(w: EatWindow, t: Long): Long = nextAt(w.startHour, t)
+    fun nextCloseAfter(w: EatWindow, t: Long): Long = nextAt(w.endHour, t)
+
+    /** The cycle from the planned window alone. */
+    fun planned(p: Person, now: Long): FastState? {
+        val w = window(p) ?: return null
+        val m = Dates.minuteOfDay(now); val base = floorMin(now); val g = goalHours(p)
+        return if (w.contains(m)) {
+            val since = base - fmod(m - w.startHour * 60, 1440) * MIN
+            FastState(false, since, since + w.hours * HOUR, g, false)
+        } else FastState(true, base - w.minutesSinceClose(m) * MIN, base + w.minutesUntilOpen(m) * MIN, g, false)
+    }
+
+    /**
+     * The cycle as it really is: a "Start fast now" tap runs until the next planned window opening, an "End fast now"
+     * tap until the next planned close; after that (or with no taps) the planned window rules. Null with fasting off.
+     */
+    fun state(p: Person, now: Long = System.currentTimeMillis()): FastState? {
+        val w = window(p) ?: return null
+        val s = p.fastStartedAt; val e = p.fastEndedAt; val g = goalHours(p)
+        if (s > 0L && s > e && now >= s && now - s < MAX_MANUAL) {
+            val until = nextOpenAfter(w, s)
+            if (now < until) return FastState(true, s, until, g, true)
+        }
+        if (e > 0L && e >= s && now >= e && now - e < MAX_MANUAL) {
+            // Broke the fast far from the plan (e.g. late at night): a window of the usual length, then back to the plan.
+            val until = nextCloseAfter(w, e).let { c -> if (c - e > (w.hours + 4) * HOUR) e + w.hours * HOUR else c }
+            if (now < until) return FastState(false, e, until, g, true)
+        }
+        return planned(p, now)
+    }
+
     /** True when [p] may eat now (always true with fasting off). */
-    fun isOpen(p: Person, nowMillis: Long = System.currentTimeMillis()): Boolean =
-        window(p)?.contains(Dates.minuteOfDay(nowMillis)) ?: true
+    fun isOpen(p: Person, nowMillis: Long = System.currentTimeMillis()): Boolean = state(p, nowMillis)?.fasting != true
 
     /** Is [meal] (at its usual hour) inside the window? Always true with fasting off. */
     fun mealOpen(p: Person, meal: MealType): Boolean = meal in meals(p)
@@ -54,25 +110,92 @@ object Fasting {
 
     /** "Eating window opens at 12 PM" / "Window open until 8 PM" / "Fasting · 14 h so far"; "" when fasting is off. */
     fun status(p: Person, now: Long = System.currentTimeMillis(), use24h: Boolean = Store.settings.use24h): String {
-        val w = window(p) ?: return ""
-        val m = Dates.minuteOfDay(now)
-        if (w.contains(m)) return "Window open until ${Dates.clock(w.endHour * 60, use24h)}"
-        val toOpen = w.minutesUntilOpen(m)
-        if (toOpen <= 120) return "Eating window opens at ${Dates.clock(w.startHour * 60, use24h)}"
-        val h = w.minutesSinceClose(m) / 60
-        return if (h < 1) "Fasting · window just closed" else "Fasting · $h h so far"
+        val st = state(p, now) ?: return ""
+        if (!st.fasting) return "Window open until ${Dates.clock(Dates.minuteOfDay(st.until), use24h)}"
+        if (st.until - now <= 120 * MIN) return "Eating window opens at ${Dates.clock(Dates.minuteOfDay(st.until), use24h)}"
+        val h = st.elapsedMs(now) / HOUR
+        return if (h < 1) (if (st.manual) "Fasting · just started" else "Fasting · window just closed") else "Fasting · $h h so far"
     }
 
     /** Hours fasted so far (0 while the window is open). */
     fun hoursFasted(p: Person, now: Long = System.currentTimeMillis()): Int =
-        window(p)?.minutesSinceClose(Dates.minuteOfDay(now))?.div(60) ?: 0
+        state(p, now)?.takeIf { it.fasting }?.let { (it.elapsedMs(now) / HOUR).toInt() } ?: 0
 
     /** 0..1 progress through the current fast (or through the open window), for a ring. */
-    fun progress(p: Person, now: Long = System.currentTimeMillis()): Float {
-        val w = window(p) ?: return 0f
-        val m = Dates.minuteOfDay(now)
-        return if (w.contains(m)) (((m - w.startHour * 60 + 1440) % 1440) / (w.hours * 60f)).coerceIn(0f, 1f)
-        else (w.minutesSinceClose(m) / ((24 - w.hours) * 60f)).coerceIn(0f, 1f)
+    fun progress(p: Person, now: Long = System.currentTimeMillis()): Float = state(p, now)?.progress(now) ?: 0f
+
+    // ---------- taps (mutate [p]; the caller saves it with Store.updatePerson) ----------
+
+    /** "Start fast now": the fast counts from [now]. */
+    fun startNow(p: Person, now: Long = System.currentTimeMillis()) {
+        settle(p, now)
+        p.fastStartedAt = now
+    }
+
+    /** "End fast now": records the fast that's running (if it lasted at least an hour) and opens eating from [now]. */
+    fun endNow(p: Person, now: Long = System.currentTimeMillis()): FastRecord? {
+        settle(p, now)
+        val st = state(p, now)
+        var rec: FastRecord? = null
+        if (st != null && st.fasting && now - st.since >= HOUR) {
+            rec = FastRecord(st.since, now, st.goalHours)
+            p.fastLog = addRecord(p.fastLog, rec)
+        }
+        if (p.fastStartedAt >= now) p.fastStartedAt = now - 1
+        p.fastEndedAt = now
+        return rec
+    }
+
+    /** A fast that was started with a tap and ran to the planned opening without an "End" tap: records it. True if [p] changed. */
+    fun settle(p: Person, now: Long = System.currentTimeMillis()): Boolean {
+        val w = window(p) ?: return false
+        val s = p.fastStartedAt
+        if (s <= 0L || s <= p.fastEndedAt || now - s >= MAX_MANUAL * 2) return false
+        val until = nextOpenAfter(w, s)
+        if (now < until) return false
+        p.fastLog = addRecord(p.fastLog, FastRecord(s, until, goalHours(p)))
+        p.fastEndedAt = until
+        return true
+    }
+
+    /** [list] with [r] added (replacing any record it overlaps), oldest first, at most [FastRecord.KEEP]. */
+    fun addRecord(list: List<FastRecord>, r: FastRecord): List<FastRecord> =
+        (list.filter { it.end <= r.start || it.start >= r.end } + r).sortedBy { it.start }.takeLast(FastRecord.KEEP)
+
+    /** The newest [n] fasts, newest first. */
+    fun recent(p: Person, n: Int = 7): List<FastRecord> = p.fastLog.sortedByDescending { it.end }.take(n)
+
+    /** Fasts in a row that met their goal, newest backwards (a gap of more than 36 h between fasts breaks it). */
+    fun streak(p: Person, now: Long = System.currentTimeMillis()): Int {
+        val list = p.fastLog.sortedByDescending { it.end }
+        if (list.isEmpty() || now - list[0].end > 48 * HOUR) return 0
+        var n = 0; var prevStart = Long.MAX_VALUE
+        for (r in list) {
+            if (!r.met || (prevStart != Long.MAX_VALUE && prevStart - r.end > 36 * HOUR)) break
+            n++; prevStart = r.start
+        }
+        return n
+    }
+
+    /** "14:32:10" (h:mm:ss) for a timer. */
+    fun hms(ms: Long): String {
+        val t = (ms.coerceAtLeast(0L) / 1000)
+        val h = t / 3600; val m = (t / 60) % 60; val sec = t % 60
+        return "$h:" + (if (m < 10) "0" else "") + m + ":" + (if (sec < 10) "0" else "") + sec
+    }
+
+    /** "3 h 10 min" / "45 min". */
+    fun span(ms: Long): String {
+        val mins = (ms.coerceAtLeast(0L) + 59_999L) / MIN
+        val h = mins / 60; val m = mins % 60
+        return when { h == 0L -> "$m min"; m == 0L -> "$h h"; else -> "$h h $m min" }
+    }
+
+    /** "Afra is fasting · 3 h left" / "Afra's eating window · 2 h left"; null with fasting off. */
+    fun partnerLine(p: Person, now: Long = System.currentTimeMillis()): String? {
+        val st = state(p, now) ?: return null
+        val left = span(st.leftMs(now))
+        return if (st.fasting) "${p.name} is fasting · $left left" else "${p.name}'s eating window · $left left"
     }
 }
 

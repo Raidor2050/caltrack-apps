@@ -34,7 +34,12 @@ data class Person(
     var eatStartHour: Int = 12,
     var eatEndHour: Int = 20,
     /** Cheat days as java.time.DayOfWeek values (1 Mon .. 7 Sun). */
-    var cheatDays: Set<Int> = emptySet()
+    var cheatDays: Set<Int> = emptySet(),
+    /** The fast as it really happened: when the current/last fast was started and ended (0 = never). */
+    var fastStartedAt: Long = 0L,
+    var fastEndedAt: Long = 0L,
+    /** Completed fasts, oldest first (at most [FastRecord.KEEP]). */
+    var fastLog: List<FastRecord> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("name", name).put("sex", sex).put("ageYears", ageYears)
@@ -48,6 +53,8 @@ data class Person(
         .put("conditions", conditions.toJsonArray())
         .put("fastEnabled", fastEnabled).put("eatStartHour", eatStartHour).put("eatEndHour", eatEndHour)
         .put("cheatDays", JSONArray().also { a -> cheatDays.sorted().forEach { a.put(it) } })
+        .put("fastStartedAt", fastStartedAt).put("fastEndedAt", fastEndedAt)
+        .put("fastLog", JSONArray().also { a -> fastLog.forEach { a.put(it.toJson()) } })
 
     companion object {
         const val IBS = "ibs"
@@ -73,8 +80,26 @@ data class Person(
             eatStartHour = o.optInt("eatStartHour", 12).coerceIn(0, 23), eatEndHour = o.optInt("eatEndHour", 20).coerceIn(0, 23),
             cheatDays = o.optJSONArray("cheatDays").let { a ->
                 if (a == null) emptySet() else (0 until a.length()).map { a.optInt(it, 0) }.filter { it in 1..7 }.toSet()
-            }
+            },
+            fastStartedAt = o.optLong("fastStartedAt", 0L).coerceAtLeast(0L), fastEndedAt = o.optLong("fastEndedAt", 0L).coerceAtLeast(0L),
+            fastLog = o.optJSONArray("fastLog").mapObjects { FastRecord.fromJson(it) }.filterNotNull().sortedBy { it.start }.takeLast(FastRecord.KEEP)
         )
+    }
+}
+
+/** One completed fast: [start]..[end] (millis) against a goal of [goalHours]. */
+data class FastRecord(val start: Long, val end: Long, val goalHours: Int) {
+    val hours: Float get() = ((end - start).coerceAtLeast(0L) / 3_600_000f)
+    /** Met the goal (with 10 minutes' grace). */
+    val met: Boolean get() = end - start >= goalHours * 3_600_000L - 10 * 60_000L
+    fun toJson(): JSONObject = JSONObject().put("s", start).put("e", end).put("g", goalHours)
+    companion object {
+        const val KEEP = 30
+        /** Null for anything that isn't a sane fast (under 0 or over 72 h, no goal). */
+        fun fromJson(o: JSONObject): FastRecord? {
+            val s = o.optLong("s", 0L); val e = o.optLong("e", 0L); val g = o.optInt("g", 16)
+            return if (s <= 0L || e <= s || e - s > 72 * 3_600_000L) null else FastRecord(s, e, g.coerceIn(1, 23))
+        }
     }
 }
 

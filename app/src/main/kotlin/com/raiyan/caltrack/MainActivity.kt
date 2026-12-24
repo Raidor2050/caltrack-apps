@@ -52,10 +52,15 @@ class MainActivity : Activity() {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Theme.c(this).bg))
         if (!Store.settings.onboarded) {
             bottom.visibility = android.view.View.GONE
-            nav.replaceRoot(Onboarding.build(this) {
+            val afterSetup = {
                 bottom.visibility = android.view.View.VISIBLE; showTab(0)
-                root.postDelayed({ maybeShowTogetherIntro() }, 700L)
-            }, Transition.NONE)
+                root.postDelayed({ runCatching { maybeShowTogetherIntro() } }, 700L)
+                Unit
+            }
+            // Setup can't fail: if it can't even be built, mark it done and go straight to Today.
+            val ob = runCatching { Onboarding.build(this) { afterSetup() } }.getOrNull()
+            if (ob != null) nav.replaceRoot(ob, Transition.NONE)
+            else { runCatching { Store.settings.onboarded = true; Store.updateSettings(Store.settings) }; afterSetup() }
         } else {
             showTab(0, first = true)
             handleIntent(intent)
@@ -119,6 +124,7 @@ class MainActivity : Activity() {
                         "water" -> { if (tab != 0) showTab(0); openWater() }
                         "log" -> LogFlow.openChooser(this)
                         "move" -> showTab(3)
+                        "fast" -> openFast()
                     }
                 }
             }
@@ -237,6 +243,7 @@ class MainActivity : Activity() {
 
     fun openWater(origin: android.view.View? = null) = nav.push(WaterScreen.build(this), if (origin != null) Transition.CONTAINER else Transition.SHARED_AXIS, origin)
     fun openProfiles() = nav.push(ProfileScreen.build(this))
+    fun openFast() = nav.push(FastScreen.build(this))
 
     @Deprecated("Activity back handling for API 26+")
     override fun onBackPressed() {
@@ -362,7 +369,7 @@ class MainActivity : Activity() {
     companion object {
         const val REQ_CAMERA = 41; const val REQ_PICK = 42; const val REQ_NOTIF = 43
         const val PERM_NOTIFICATIONS = "android.permission.POST_NOTIFICATIONS"
-        /** Same value as Reminders.EXTRA_OPEN ("water" | "log" | "move"). */
+        /** Same value as Reminders.EXTRA_OPEN ("water" | "log" | "move" | "fast"). */
         const val EXTRA_REMINDER_OPEN = "com.raiyan.caltrack.OPEN"
     }
 }

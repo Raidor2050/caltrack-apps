@@ -57,7 +57,7 @@ object TodayScreen {
         fastRow.addView(fastTxt, lpWeight())
         fastRow.visibility = View.GONE
         c.add(fastRow, 10)
-        fastRow.pressable(0.98f) { fastRing.jelly(); if (Store.activePerson.id == com.raiyan.caltrack.Flavor.ME) a.openProfiles() }
+        fastRow.pressable(0.98f) { fastRing.jelly(); if (Store.activePerson.id == com.raiyan.caltrack.Flavor.ME) a.openFast() }
         fun renderFast() = guard("fasting line") {
             val pr = Store.activePerson
             val w = Fasting.window(pr)
@@ -71,7 +71,8 @@ object TodayScreen {
             fastTitle.text = Fasting.status(pr, now)
             val use24 = Store.settings.use24h
             fastCap.text = "Eating window ${Dates.clock(w.startHour * 60, use24)}–${Dates.clock(w.endHour * 60, use24)} · ${24 - w.hours}:${w.hours}" +
-                if (!open) " · water, black tea and coffee are fine" else ""
+                (if (!open) " · water, black tea and coffee are fine" else "") +
+                (if (pr.id == com.raiyan.caltrack.Flavor.ME) " · tap for the timer" else "")
             if (fastRow.visibility != View.VISIBLE) { fastRow.visibility = View.VISIBLE; fastRow.popIn() }
         }
         val ticker = object : Runnable { override fun run() { renderFast(); fastRow.postDelayed(this, 60_000L) } }

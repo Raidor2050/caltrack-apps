@@ -14,6 +14,7 @@ import android.view.ViewGroup
 import android.view.ViewOutlineProvider
 import android.view.animation.AccelerateInterpolator
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.OvershootInterpolator
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import java.lang.ref.WeakReference
@@ -197,8 +198,12 @@ class Navigator(private val container: FrameLayout) {
         when (t) {
             Transition.SHARED_AXIS -> {
                 inn.translationX = dist; inn.alpha = 0f
-                inn.animate().translationX(0f).alpha(1f).setDuration(durationMs).setStartDelay(0L)
-                    .setInterpolator(DecelerateInterpolator(1.6f)).withLayer().start()
+                // slow-out with a whisper of overshoot so the page lands and settles (follow-through)
+                inn.animate().translationX(0f).setDuration(durationMs + 40L).setStartDelay(0L)
+                    .setInterpolator(OvershootInterpolator(0.55f)).withLayer().start()
+                android.animation.ObjectAnimator.ofFloat(inn, View.ALPHA, 0f, 1f).apply {
+                    duration = durationMs; interpolator = DecelerateInterpolator(1.6f)
+                }.start()
                 out.animate().translationX(-dist).alpha(0f).setDuration(durationMs).setStartDelay(0L)
                     .setInterpolator(DecelerateInterpolator(1.6f)).withLayer()
                     .withEndAction { if (leaving.remove(out)) { container.removeView(out); reset(out) } }.start()

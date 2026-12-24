@@ -161,6 +161,7 @@ object Store {
         ed.putString("active", com.raiyan.caltrack.Flavor.ME).putLong("day", day).putLong("updated", now)
         ed.putString("people", _people.joinToString(",") { it.id })
         ed.putString("currency", settings.currencySymbol)
+        ed.putBoolean("use24h", settings.use24h)
         for (p in _people) {
             val t = totalsFor(p.id, day)
             val next = runCatching { Coach.suggestions(p, now).firstOrNull() }.getOrNull()
@@ -176,6 +177,8 @@ object Store {
             ed.putString("${p.id}_next", next?.title ?: "")
             ed.putString("${p.id}_next_emoji", next?.emoji ?: "")
             ed.putString("${p.id}_next_when", next?.whenLabel ?: "")
+            val fast = runCatching { Fasting.state(p, now) }.getOrNull()
+            ed.putLong("${p.id}_fast_until", if (fast != null && fast.fasting) fast.until else 0L)
         }
         ed.apply()
         runCatching { ctx.sendBroadcast(Intent(ACTION_WIDGET_REFRESH).setPackage(ctx.packageName)) }

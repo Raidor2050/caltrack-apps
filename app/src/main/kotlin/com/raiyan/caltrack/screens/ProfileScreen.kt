@@ -21,7 +21,7 @@ object ProfileScreen {
         val partnerName = guard("partner name") { Store.person(com.raiyan.caltrack.Flavor.PARTNER).name } ?: "your partner"
         val s = scaffold(a, "Profiles & settings", "Kept on this phone and synced with $partnerName", back = true)
         val c = s.col
-        guard("sync card") { syncCard(a, c) }
+        guard("connection card") { connectionCard(a, c) }
         Store.people.toList().sortedBy { if (it.id == com.raiyan.caltrack.Flavor.ME) 0 else 1 }.forEach { pr ->
             guard("person card") { personCard(a, c, pr) }
             if (pr.id == com.raiyan.caltrack.Flavor.ME) guard("reminders card") { remindersCard(a, c) }
@@ -50,7 +50,7 @@ object ProfileScreen {
         if (pr.id != com.raiyan.caltrack.Flavor.ME)
             card.addView(text(a, TextStyle.CAPTION, p.coral, "${pr.name} edits this in their own app. Changes here are replaced at the next sync."), lpMatch(0, a))
         val derived = text(a, TextStyle.BODY, p.ink)
-        fun save() {
+        fun save() = guard("save person") {
             Store.updatePerson(pr)
             val bmi = Nutrition.bmi(pr)
             derived.text = "Daily target ${Nutrition.targetKcal(pr)} kcal · protein ${Nutrition.proteinTargetG(pr)} g · water ${Fmt.one(Nutrition.waterGoalMl(pr) / 1000f)} L\n" +
@@ -150,6 +150,9 @@ object ProfileScreen {
         val pv = Card.tinted(a, accent, 0.12f).apply { setPadding(dp(a, 14), dp(a, 12), dp(a, 14), dp(a, 12)) }
         pv.addView(preview); pv.addView(meals, lpMatch(4, a))
         box.addView(pv, lpMatch(10, a))
+        val timer = text(a, TextStyle.BODY_STRONG, p.plum, "⏱️  Open the fasting timer →").apply { setPadding(0, dp(a, 12), 0, dp(a, 2)) }
+        timer.pressable(0.97f) { a.openFast() }
+        box.addView(timer)
         box.visibility = if (pr.fastEnabled) View.VISIBLE else View.GONE
         card.addView(box)
         refresh()
@@ -205,6 +208,7 @@ object ProfileScreen {
             pr.water = on; save(); waterChips.visibility = if (on) View.VISIBLE else View.GONE; if (on) waterChips.popIn()
         })
         detail.addView(waterChips, lpMatch(2, a))
+        detail.addView(toggleRow(a, "⏳  Fasting", "When your fast starts and ends, and 30 minutes before (when fasting is on)", pr.fasting, p.plum) { pr.fasting = it; save() })
         val moveStep = stepper(a, "Move reminder at", pr.moveHour, 0..23, wrap = true, format = { hourLabel(it) }) { pr.moveHour = it; save() }
         moveStep.visibility = if (pr.move) View.VISIBLE else View.GONE
         detail.addView(toggleRow(a, "🏃  Move", "A daily nudge to stretch or work out", pr.move, p.plum) { on ->
@@ -229,70 +233,55 @@ object ProfileScreen {
         c.add(card)
     }
 
-    fun syncCard(a: MainActivity, c: LinearLayout) {
+    /** "Connected to Afra" with a soft green dot, or waiting / offline, and a small Sync now. Nothing to set up. */
+    fun connectionCard(a: MainActivity, c: LinearLayout) {
         val p = a.pal
         val partner = Store.person(com.raiyan.caltrack.Flavor.PARTNER)
-        c.add(sectionTitle(a, "Sync with ${partner.name}"))
+        c.add(sectionTitle(a, "${partner.name} 💞"))
         val card = Card.tinted(a, a.personColor(partner), 0.10f)
         c.add(card)
-        var showPrivate = false
+        val head = hrow(a)
+        val dot = View(a)
+        head.addView(dot, LinearLayout.LayoutParams(dp(a, 12), dp(a, 12)).apply { marginEnd = dp(a, 10) })
+        val title = text(a, TextStyle.BODY_STRONG, p.ink)
+        head.addView(title, lpWeight())
+        val now = text(a, TextStyle.BODY_STRONG, a.personColor(partner), "Sync now").apply { setPadding(dp(a, 12), dp(a, 8), dp(a, 4), dp(a, 8)) }
+        head.addView(now)
+        card.addView(head)
+        val cap = text(a, TextStyle.CAPTION, p.inkSoft)
+        card.addView(cap, lpMatch(6, a))
+        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Meals, water, workouts, fasting, goals, the meal plan and the grocery list are shared, encrypted. Meal photos stay on each phone."), lpMatch(4, a))
+        var pulse: (() -> Unit)? = null
+        var shownState = ""
         fun render() {
-            card.clear()
-            val priv = guard("sync mode") { Sync.mode(a) } == "private"
+            val state = guard("connection") { Sync.connection(a) } ?: "waiting"
             val last = guard("last sync") { Sync.lastReceived(a) } ?: 0L
-            val head = hrow(a)
-            head.addView(text(a, TextStyle.TITLE, p.ink, if (last > 0L) "💞" else "📡"))
-            head.gap(10)
-            head.addView(text(a, TextStyle.BODY_STRONG, p.ink,
-                if (priv) "Syncing with ${partner.name} using your private code" else "Syncing automatically with ${partner.name}"), lpWeight())
-            card.addView(head)
-            val st = (if (last == 0L) "Waiting for ${partner.name}'s app to sync."
-                else "Last synced " + TodayScreen.ago(System.currentTimeMillis() - last) + ".") +
-                Sync.status.let { if (it.isNotEmpty()) " $it" else "" }
-            card.addView(text(a, TextStyle.CAPTION, p.inkSoft, st), lpMatch(6, a))
-            card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Meals, water, workouts, weight, goals, the meal plan and the grocery list are shared, encrypted. Meal photos stay on each phone."), lpMatch(4, a))
-            val now = PrimaryButton(a, "Sync now", IconKind.SWAP, a.personColor(partner))
-            now.onClick = { now.setLoading(true); Sync.syncNow(a) { msg -> now.setLoading(false); Snack.show(a, msg, "🔗"); render() } }
-            card.addView(now, LinearLayout.LayoutParams(-1, dp(a, 48)).apply { topMargin = dp(a, 12) })
-
-            if (priv) {
-                val code = Sync.code(a)
-                if (code != null) {
-                    card.addView(text(a, TextStyle.LABEL, p.inkSoft, "PRIVATE CODE"), lpMatch(14, a))
-                    card.addView(text(a, TextStyle.NUMBER, p.ink, code).apply { setTextIsSelectable(true) }, lpMatch(4, a))
-                    val share = text(a, TextStyle.BODY_STRONG, p.coral, "Send the code to ${partner.name}").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
-                    share.pressable {
-                        val i = android.content.Intent(android.content.Intent.ACTION_SEND).setType("text/plain")
-                            .putExtra(android.content.Intent.EXTRA_TEXT, "My CalTrack private code: $code\nOpen CalTrack → Profiles → Sync → Use a private code, and type it in.")
-                        a.startActivity(android.content.Intent.createChooser(i, "Send the private code"))
-                    }
-                    card.addView(share)
-                }
-                val back = PrimaryButton(a, "Back to automatic", IconKind.SPARKLE, p.ink, tonal = true)
-                back.onClick = { guard("unpair") { Sync.unpair(a) }; Snack.show(a, "Back to automatic sync", "💞"); showPrivate = false; render() }
-                card.addView(back, LinearLayout.LayoutParams(-1, dp(a, 46)).apply { topMargin = dp(a, 10) })
-                return
+            val color = when (state) { "connected" -> p.mint; "offline" -> p.sun; else -> p.sky }
+            dot.background = pillBg(color, dpf(a, 6f))
+            title.text = when (state) {
+                "offline" -> "Offline · will retry"
+                "connected" -> "Connected to ${partner.name}"
+                else -> "Waiting for ${partner.name}'s app"
             }
-            val toggle = text(a, TextStyle.BODY_STRONG, p.inkSoft, (if (showPrivate) "▾ " else "▸ ") + "Use a private code instead").apply { setPadding(0, dp(a, 14), 0, dp(a, 4)) }
-            toggle.pressable(0.98f) { showPrivate = !showPrivate; render() }
-            card.addView(toggle)
-            if (!showPrivate) return
-            val box = vcol(a)
-            box.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Optional. A private code that only you two know encrypts what's shared. One of you creates it and sends it to the other."))
-            val make = PrimaryButton(a, "Create a private code", IconKind.SPARKLE, a.personColor(partner), tonal = true)
-            make.onClick = { guard("pair") { Sync.pair(a, Sync.newCode()) }; render() }
-            box.addView(make, LinearLayout.LayoutParams(-1, dp(a, 46)).apply { topMargin = dp(a, 10) })
-            val f = field(a, "Or type ${partner.name}'s code")
-            box.addView(f, lpMatch(10, a))
-            val join = PrimaryButton(a, "Use this code", IconKind.CHECK, p.ink, tonal = true)
-            join.onClick = {
-                val n = Sync.normalize(f.text.toString())
-                if (n == null) f.shake() else { guard("pair") { Sync.pair(a, n) }; Snack.show(a, "Private code on. Syncing…", "🔐"); render() }
+            cap.text = when {
+                last > 0L -> "Last synced " + TodayScreen.ago(System.currentTimeMillis() - last)
+                state == "offline" -> "I'll sync on my own as soon as the internet is back."
+                else -> "It connects on its own as soon as ${partner.name} opens CalTrack."
             }
-            box.addView(join, LinearLayout.LayoutParams(-1, dp(a, 46)).apply { topMargin = dp(a, 8) })
-            card.addView(box)
-            box.popIn()
+            if (state != shownState) {
+                shownState = state
+                pulse?.invoke(); pulse = null
+                if (state == "connected") pulse = guard("dot glow") { dot.glowPulse(color, null, 1.25f, 2200L) }
+            }
         }
+        var busy = false
+        now.pressable(0.94f) {
+            if (!busy) {
+                busy = true; now.alpha = 0.5f
+                Sync.syncNow(a) { msg -> busy = false; now.alpha = 1f; guard("sync render") { render() }; Snack.show(a, msg, "💞") }
+            }
+        }
+        card.bindStore { render() }
         render()
     }
 

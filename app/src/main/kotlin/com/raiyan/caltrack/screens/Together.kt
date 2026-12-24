@@ -11,6 +11,7 @@ import android.widget.TextView
 import com.raiyan.caltrack.Flavor
 import com.raiyan.caltrack.MainActivity
 import com.raiyan.caltrack.engine.Dates
+import com.raiyan.caltrack.engine.Fasting
 import com.raiyan.caltrack.engine.Goals
 import com.raiyan.caltrack.engine.Nudge
 import com.raiyan.caltrack.engine.NudgeKind
@@ -153,6 +154,7 @@ object Together {
         val pip = MascotView(a).apply { setTint(tint); contentDescription = "$name's Pip" }
         val title = text(a, TextStyle.TITLE, pal.ink, name)
         val syncLine = text(a, TextStyle.CAPTION, pal.inkSoft)
+        val fastLine = text(a, TextStyle.BODY_STRONG, pal.plum)
         val rings = RingsView(a).apply { strokeDp = 7f; gapDp = 3f; setRings(pal.coral, pal.sky, pal.mint) }
         val kcalLine = text(a, TextStyle.NUMBER_SM, pal.ink)
         val waterLine = text(a, TextStyle.NUMBER_SM, pal.ink)
@@ -185,6 +187,8 @@ object Together {
             head.addView(rings, LinearLayout.LayoutParams(dp(a, 74), dp(a, 74)))
             root.addView(head)
             root.addView(syncLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(a, 4) })
+            fastLine.visibility = View.GONE
+            root.addView(fastLine, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(a, 4) })
 
             // celebration line
             celebrate.orientation = LinearLayout.HORIZONTAL; celebrate.gravity = Gravity.CENTER_VERTICAL
@@ -241,7 +245,7 @@ object Together {
 
         fun refreshData() {
             title.text = name
-            val p = partner
+            val p = partner() ?: partner   // fresh: a sync replaces the partner's profile object
             val now = System.currentTimeMillis()
             val last = runCatching { Sync.lastReceived(a) }.getOrDefault(0L)
             syncLine.text = if (last <= 0L) "Waiting for $name's first sync…" else "Synced ${ago(now - last)}"
@@ -249,6 +253,11 @@ object Together {
                 kcalLine.text = "No data yet"; waterLine.text = ""; protLine.text = ""
                 pip.setMood(Mood.HAPPY); return
             }
+            runCatching {
+                val line = Fasting.partnerLine(p, now)
+                if (line == null) fastLine.visibility = View.GONE
+                else { fastLine.text = (if (Fasting.isOpen(p, now)) "🍽️ " else "⏳ ") + line; fastLine.visibility = View.VISIBLE }
+            }.onFailure { fastLine.visibility = View.GONE }
             val t = Store.totalsFor(p.id, Dates.today())
             val kT = runCatching { Nutrition.targetKcal(p) }.getOrDefault(0).coerceAtLeast(1)
             val wT = runCatching { Nutrition.waterGoalMl(p) }.getOrDefault(2000).coerceAtLeast(1)

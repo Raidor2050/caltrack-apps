@@ -27,7 +27,8 @@ data class ReminderPrefs(
     var moveHour: Int = 18,             // 0..23
     var quietStart: Int = 22,           // no reminders from quietStart..quietEnd (wraps midnight)
     var quietEnd: Int = 8,
-    var partnerNudges: Boolean = true   // show a notification when the partner sends a nudge
+    var partnerNudges: Boolean = true,  // show a notification when the partner sends a nudge
+    var fasting: Boolean = true         // fast start/end and eating-window reminders (when fasting is on)
 )
 
 /**
@@ -36,7 +37,7 @@ data class ReminderPrefs(
  * at a time (no exact-alarm permission); the receiver posts and re-arms the next one.
  */
 object Reminders {
-    /** Activity extra on a reminder tap: "water", "log" or "move". */
+    /** Activity extra on a reminder tap: "water", "log", "move" or "fast". */
     const val EXTRA_OPEN = "com.raiyan.caltrack.OPEN"
     const val CH_REMINDERS = "reminders"
     const val CH_NUDGES = "nudges"
@@ -45,6 +46,7 @@ object Reminders {
     private const val STATE = "caltrack_reminders_state"
     private const val ALARM_REQ = 7201
     private const val NOTIF_REMINDER = 4100
+    private const val NOTIF_FAST = 4101
     private const val PERM = "android.permission.POST_NOTIFICATIONS"
 
     fun prefs(ctx: Context): ReminderPrefs = try {
@@ -53,7 +55,8 @@ object Reminders {
             enabled = s.getBoolean("enabled", d.enabled), meals = s.getBoolean("meals", d.meals), water = s.getBoolean("water", d.water),
             waterEveryMin = s.getInt("waterEveryMin", d.waterEveryMin).coerceIn(60, 240), move = s.getBoolean("move", d.move),
             moveHour = s.getInt("moveHour", d.moveHour).coerceIn(0, 23), quietStart = s.getInt("quietStart", d.quietStart).coerceIn(0, 23),
-            quietEnd = s.getInt("quietEnd", d.quietEnd).coerceIn(0, 23), partnerNudges = s.getBoolean("partnerNudges", d.partnerNudges)
+            quietEnd = s.getInt("quietEnd", d.quietEnd).coerceIn(0, 23), partnerNudges = s.getBoolean("partnerNudges", d.partnerNudges),
+            fasting = s.getBoolean("fasting", d.fasting)
         )
     } catch (_: Throwable) { ReminderPrefs() }
 
@@ -64,7 +67,8 @@ object Reminders {
                 .putBoolean("enabled", p.enabled).putBoolean("meals", p.meals).putBoolean("water", p.water)
                 .putInt("waterEveryMin", p.waterEveryMin.coerceIn(60, 240)).putBoolean("move", p.move)
                 .putInt("moveHour", p.moveHour.coerceIn(0, 23)).putInt("quietStart", p.quietStart.coerceIn(0, 23))
-                .putInt("quietEnd", p.quietEnd.coerceIn(0, 23)).putBoolean("partnerNudges", p.partnerNudges).apply()
+                .putInt("quietEnd", p.quietEnd.coerceIn(0, 23)).putBoolean("partnerNudges", p.partnerNudges)
+                .putBoolean("fasting", p.fasting).apply()
         } catch (_: Throwable) {}
         reschedule(ctx)
     }
@@ -160,6 +164,13 @@ object Reminders {
                 val mm = prefs.moveHour.coerceIn(0, 23) * 60
                 if (!isQuiet(prefs, mm)) { out.add(at(mm) to "move"); fixed.add(mm) }
             }
+            if (prefs.fasting) for ((mm, kind) in fastMinutes(person)) {
+                val t = at(mm)
+                // The window opening is the one reminder that comes through quiet hours.
+                if (kind != FAST_OPEN && isQuiet(prefs, mm)) continue
+                if (fastSkipped(person, nowMillis, kind, t)) continue
+                out.add(t to kind); fixed.add(mm)
+            }
             // Water stays out of the way of a meal or move reminder (20 min either side).
             if (prefs.water && !(isToday && waterMet)) for (mm in waterMinutes(prefs))
                 if (fixed.none { kotlin.math.abs(it - mm) < 20 }) out.add(at(mm) to "water")
@@ -167,12 +178,51 @@ object Reminders {
         return out.filter { it.first > nowMillis }.sortedWith(compareBy<Pair<Long, String>> { it.first }.thenBy { priority(it.second) * -1 })
     }
 
-    private fun priority(kind: String) = when { kind.startsWith("meal:") -> 3; kind == "move" -> 2; else -> 1 }
+    private fun priority(kind: String) = when { kind.startsWith("fast:") -> 4; kind.startsWith("meal:") -> 3; kind == "move" -> 2; else -> 1 }
+
+    const val FAST_OPEN_SOON = "fast:open30"
+    const val FAST_OPEN = "fast:open"
+    const val FAST_CLOSE_SOON = "fast:close30"
+    const val FAST_CLOSED = "fast:closed"
+
+    /** Fasting reminders as (minute of day, kind): 30 min before the window opens, at opening, 30 min before it closes, at closing. */
+    fun fastMinutes(person: Person): List<Pair<Int, String>> {
+        val w = Fasting.window(person) ?: return emptyList()
+        if (w.hours >= 24) return emptyList()
+        val s = w.startHour * 60; val e = w.endHour * 60
+        val out = arrayListOf(s to FAST_OPEN, e to FAST_CLOSED)
+        if (w.hours * 60 > 60) out.add(((e - 30) + 1440) % 1440 to FAST_CLOSE_SOON)
+        if ((24 - w.hours) * 60 > 60) out.add(((s - 30) + 1440) % 1440 to FAST_OPEN_SOON)
+        return out
+    }
+
+    /** A planned fasting reminder that a "Start fast now" / "End fast now" tap already made moot. */
+    private fun fastSkipped(person: Person, now: Long, kind: String, t: Long): Boolean {
+        val st = runCatching { Fasting.state(person, now) }.getOrNull() ?: return false
+        if (!st.manual || t > st.until) return false
+        return if (st.fasting) kind == FAST_CLOSE_SOON || kind == FAST_CLOSED else kind == FAST_OPEN_SOON || kind == FAST_OPEN
+    }
 
     /** Pip's words for a reminder of [kind] ("water", "move", "meal:LUNCH"): (title, text). */
     fun phrase(kind: String, seed: Long): Pair<String, String> {
         val i = ((seed / 60_000) % 5).toInt().let { if (it < 0) -it else it }
         return when {
+            kind == FAST_OPEN_SOON -> "Almost there ⏳" to listOf(
+                "30 minutes until your eating window opens. Pip is cheering you on 🌟", "Half an hour to go! A glass of water helps 💧",
+                "30 more minutes, superstar. Pip is setting the table 🍽️", "Nearly done! Your eating window opens in 30 minutes ✨",
+                "You've got this. 30 minutes until you can eat 🐾")[i]
+            kind == FAST_OPEN -> "Eating window is open 🍽️" to listOf(
+                "Eating window is open! Break your fast with protein and vegetables 🥗", "You did it! Pip suggests protein and veggies first 🥚🥦",
+                "Time to eat. Start gentle: protein and vegetables 🍲", "Fast complete, so proud of you! Protein and veggies first 💪",
+                "Your window is open. A warm plate of protein and greens? 🥬")[i]
+            kind == FAST_CLOSE_SOON -> "30 minutes left to eat 🕰️" to listOf(
+                "30 minutes left in your eating window. Anything you'd like before the fast? 🍽️", "Pip's reminder: 30 minutes left to eat 🥢",
+                "Half an hour of eating left. Something filling with protein? 🍗", "Eating window closes in 30 minutes. Pip packed a snack idea: yogurt or eggs 🥚",
+                "30 minutes to go before your fast. Drink some water too 💧")[i]
+            kind == FAST_CLOSED -> "Your fast begins 🌙" to listOf(
+                "Eating window closed, your fast begins. Water, black tea and coffee are fine 💧", "Fast mode on! Pip will keep you company 🌙",
+                "Eating window closed. Rest your tummy, Pip's proud of you ✨", "Your fast begins. Sip water whenever you like 💦",
+                "Window closed for today. See you on the other side, superstar 🌟")[i]
             kind == "water" -> "Water time 💧" to listOf(
                 "Pip thinks a glass of water would feel nice 💧", "Sip, sip, hooray! A little water break? 🥤",
                 "Pip is watering the plants… and you? 🌱💧", "A few sips now and Pip does a happy wiggle 💦",
@@ -209,6 +259,7 @@ object Reminders {
         val app = ctx.applicationContext ?: ctx
         try {
             Store.init(app)
+            try { val me = Store.person(Flavor.ME); if (Fasting.settle(me)) Store.updatePerson(me) } catch (_: Throwable) {}
             val pr = prefs(app)
             if (pr.enabled) {
                 val now = System.currentTimeMillis()
@@ -224,15 +275,31 @@ object Reminders {
                     val skip = pick.second == "water" && now - lastWater < pr.waterEveryMin * 60_000L / 2
                     if (!skip && canPost(app)) {
                         val (title, text) = phrase(pick.second, pick.first)
-                        val open = when { pick.second == "water" -> "water"; pick.second == "move" -> "move"; else -> "log" }
-                        post(app, CH_REMINDERS, NOTIF_REMINDER, title, text, open, null)
+                        val open = when { pick.second == "water" -> "water"; pick.second == "move" -> "move"; pick.second.startsWith("fast:") -> "fast"; else -> "log" }
+                        post(app, CH_REMINDERS, if (open == "fast") NOTIF_FAST else NOTIF_REMINDER, title, text, open, null)
                     }
                     sp.edit().putString("posted", (posted + due.map { "${it.second}@${it.first}" }).takeLast(12).joinToString(",")).apply()
                 }
             }
         } catch (_: Throwable) {}
+        try { Store.refreshWidget() } catch (_: Throwable) {}   // e.g. the widget's "Fasting · ends 12 PM" line
         reschedule(app)
     }
+
+    /** Right after "Start fast now": "Your fast has started" (respects the toggles, not quiet hours: it's their own tap). */
+    fun fastStarted(ctx: Context, endsAt: Long) {
+        try {
+            val app = ctx.applicationContext ?: ctx
+            val pr = prefs(app)
+            if (!pr.enabled || !pr.fasting || !canPost(app)) return
+            ensureChannels(app)
+            val ends = Dates.clock(Dates.minuteOfDay(endsAt), Store.settings.use24h)
+            post(app, CH_REMINDERS, NOTIF_FAST, "Your fast has started ⏳", "Pip's timer is running. Your eating window opens at $ends. Water is always fine 💧", "fast", null)
+        } catch (_: Throwable) {}
+    }
+
+    /** Clears a fasting notification (e.g. after "End fast now"). */
+    fun cancelFast(ctx: Context) { try { ctx.getSystemService(NotificationManager::class.java)?.cancel(NOTIF_FAST) } catch (_: Throwable) {} }
 
     /** A nudge arrived: "Raiyan sent you ❤️" / "I love you". */
     internal fun notifyNudge(ctx: Context, n: Nudge) {

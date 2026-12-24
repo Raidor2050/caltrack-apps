@@ -16,7 +16,8 @@ class RingsView(ctx: Context) : android.view.View(ctx) {
     private val pal = Theme.c(ctx)
     private val colors = intArrayOf(pal.coral, pal.mint, pal.sky)
     private var count = 3
-    private val springs = Array(3) { Spring(120f, 0.78f, 0.0005f) { invalidate() } }
+    /** Under-damped so a fill sweeps a little past its value and settles back (overshoot + settle). */
+    private val springs = Array(3) { Spring(110f, 0.62f, 0.0005f) { invalidate() } }
     private val rects = Array(3) { RectF() }
     private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val arc = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }

@@ -120,7 +120,11 @@ class CheckBurst private constructor(ctx: Context, private val color: Int, sizeD
         val out = Motion.smooth(860f, total.toFloat(), t)          // exit 860..1050
         val exitScale = 1f - 0.25f * out
         val alphaAll = 1f - out
-        c.save(); c.scale(exitScale, exitScale, cx, cy)
+        // anticipation: the mark gathers in a little just before the disc pops, then pops as the check lands
+        val gather = if (still) 0f else bell(120f, 300f, t)
+        val pop = if (still) 0f else bell(430f, 680f, t)
+        val k = exitScale * (1f - 0.06f * gather + 0.1f * pop)
+        c.save(); c.scale(k, k, cx, cy)
         // 1) ring draws 0..220 ms
         val pr = Motion.easeOutCubic(t / 220f)
         ring.alpha = (255 * alphaAll * (1f - Motion.smooth(200f, 320f, t))).toInt()
@@ -152,6 +156,8 @@ class CheckBurst private constructor(ctx: Context, private val color: Int, sizeD
         c.restore()
         if (!still) postInvalidateOnAnimation()
     }
+
+    private fun bell(a: Float, b: Float, x: Float): Float { val m = (a + b) / 2f; return Motion.smooth(a, m, x) * (1f - Motion.smooth(m, b, x)) }
 
     companion object {
         /** Play over [activity], centred on [anchor] (or the window centre when null). */

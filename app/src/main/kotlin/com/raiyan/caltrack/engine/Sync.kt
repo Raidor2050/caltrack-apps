@@ -38,8 +38,8 @@ import javax.crypto.spec.SecretKeySpec
 
 /**
  * Partner sync with no account and no setup. Both apps are built with the same secret (BuildSecrets.SYNC_KEY), so
- * they meet on their own channel on the free public relay ntfy.sh the first time they start ("auto" mode). An optional
- * private code ("private" mode) moves the two phones to a channel derived from that code instead.
+ * they meet on their own channel on the free public relay ntfy.sh the first time they start. There is nothing to set up
+ * and nothing to pair.
  *
  * From the secret each phone derives an AES-GCM key and random-looking topic names. Each phone posts an encrypted,
  * gzipped snapshot of its own person's last 30 days (plus the shared plan and grocery list) and reads the partner's.
@@ -55,12 +55,12 @@ object Sync {
     const val DAYS = 30
     const val JOB_ID = 7101
     const val NUDGE_JOB_ID = 7102
+    const val RETRY_JOB_ID = 7103
     const val SNAPSHOT_VERSION = 2
     private const val HOUR = 60 * 60 * 1000L
     private const val STALE_MS = 120_000L
     private const val REFRESH_MS = 6 * HOUR
     private const val UA = "CalTrack/1.3 (Android)"
-    private val ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 
     private val io by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "caltrack-sync").apply { isDaemon = true } } }
     private val nio by lazy { Executors.newSingleThreadExecutor { r -> Thread(r, "caltrack-nudge").apply { isDaemon = true } } }
@@ -86,54 +86,67 @@ object Sync {
                 if (!p.getBoolean("autoV2", false)) p.edit().remove("code").remove("partnerAt").remove("lastGroup")
                     .remove("nudgeSince").remove("sentHash").putBoolean("autoV2", true).commit()
             } catch (_: Throwable) {}
+            try {
+                // Private codes are gone: a phone that still has one goes back to the automatic channel.
+                if (p.contains("pcode")) p.edit().remove("pcode").remove("partnerAt").remove("lastGroup").remove("nudgeSince")
+                    .remove("sentHash").remove("sentAt").commit()
+            } catch (_: Throwable) {}
             migrated = true
         }
         return p
     }
 
-    /** "auto" (shared build key, no setup) or "private" (a pairing code the two of you chose). */
-    fun mode(ctx: Context): String = if (code(ctx) != null) "private" else "auto"
-    /** The private pairing code, or null in auto mode. */
-    fun code(ctx: Context): String? = try { sp(ctx).getString("pcode", null) } catch (_: Throwable) { null }
-    /** True whenever there's a channel to sync on (always, in auto mode). */
-    fun isPaired(ctx: Context): Boolean = code(ctx) != null || BuildSecrets.SYNC_KEY.isNotBlank()
-    fun newCode(): String { val r = SecureRandom(); return (0 until 16).map { ALPHABET[r.nextInt(ALPHABET.length)] }.chunked(4).joinToString("-") { it.joinToString("") } }
-    fun normalize(raw: String): String? {
-        val c = raw.uppercase().filter { it in ALPHABET }
-        return if (c.length == 16) c.chunked(4).joinToString("-") else null
-    }
-    /** Switches to a private channel for [code] (both phones must enter the same one). Ignores an invalid code. */
-    fun pair(ctx: Context, code: String) {
-        try {
-            val n = normalize(code) ?: return
-            resetChannel(ctx) { putString("pcode", n) }
-            start(ctx); lastAttempt = 0L; syncNow(ctx)
-        } catch (_: Throwable) {}
-    }
-    /** Back to the automatic channel. */
-    fun unpair(ctx: Context) {
-        try { resetChannel(ctx) { remove("pcode") }; status = ""; lastAttempt = 0L; syncNow(ctx) } catch (_: Throwable) {}
-    }
-    private fun resetChannel(ctx: Context, extra: SharedPreferences.Editor.() -> Unit) {
-        val e = sp(ctx).edit().remove("partnerAt").remove("lastGroup").remove("nudgeSince").remove("sentHash").remove("sentAt")
-        e.extra(); e.commit()
-        synchronized(this) { keyCache = null }
-    }
+    /** True whenever there's a channel to sync on (the shared build key). */
+    fun isPaired(ctx: Context): Boolean = BuildSecrets.SYNC_KEY.isNotBlank()
     fun lastReceived(ctx: Context): Long = try { sp(ctx).getLong("partnerAt", 0L) } catch (_: Throwable) { 0L }
     fun lastSent(ctx: Context): Long = try { sp(ctx).getLong("sentAt", 0L) } catch (_: Throwable) { 0L }
     /** [lastReceived] without a Context (0 before [start]). */
     fun lastReceivedAt(): Long = appCtx?.let { lastReceived(it) } ?: 0L
 
-    private var keyCache: Pair<String, Codec.Keys>? = null
-    /** Background threads only (a private code takes a moment to stretch). */
-    @Synchronized private fun keys(ctx: Context): Codec.Keys? {
-        val code = code(ctx)
-        val secret = code ?: BuildSecrets.SYNC_KEY.takeIf { it.isNotBlank() } ?: return null
-        val tag = (if (code != null) "p:" else "a:") + secret
-        keyCache?.let { if (it.first == tag) return it.second }
-        val k = if (code != null) Codec.derivePrivate(code) else Codec.deriveAuto(secret)
-        keyCache = tag to k
-        return k
+    private var keyCache: Codec.Keys? = null
+    /** Background threads only. */
+    @Synchronized private fun keys(@Suppress("UNUSED_PARAMETER") ctx: Context): Codec.Keys? {
+        keyCache?.let { return it }
+        val secret = BuildSecrets.SYNC_KEY.takeIf { it.isNotBlank() } ?: return null
+        return Codec.deriveAuto(secret).also { keyCache = it }
+    }
+
+    // ---------- connection state (for the "Connected to …" card) ----------
+    /** When the last sync attempt finished, and whether it reached the relay. */
+    @Volatile var lastFinishedAt = 0L; private set
+    @Volatile var lastOk = true; private set
+    private val retryDelaysMin = longArrayOf(1, 2, 5, 15)
+    @Volatile private var failures = 0
+    private val retry = Runnable { appCtx?.let { lastAttempt = 0L; syncNow(it) } }
+
+    /** "connected" | "waiting" | "offline", for the connection card. */
+    fun connection(ctx: Context): String = when {
+        !lastOk -> "offline"
+        lastReceived(ctx) > 0L -> "connected"
+        else -> "waiting"
+    }
+
+    /** After a failed sync: try again in 1, 2, 5, then every 15 minutes while the app is open, and once the network is back. */
+    private fun onFinished(app: Context, ok: Boolean) {
+        lastFinishedAt = System.currentTimeMillis(); lastOk = ok
+        try {
+            main.removeCallbacks(retry)
+            if (ok) { failures = 0; return }
+            val d = retryDelaysMin[failures.coerceAtMost(retryDelaysMin.size - 1)]
+            failures++
+            main.postDelayed(retry, d * 60_000L)
+            scheduleOnNetwork(app)
+        } catch (_: Throwable) {}
+    }
+
+    /** A one-shot job that runs a sync as soon as any network is available. */
+    private fun scheduleOnNetwork(ctx: Context) {
+        try {
+            val js = ctx.getSystemService(JobScheduler::class.java) ?: return
+            if (js.allPendingJobs.any { it.id == RETRY_JOB_ID }) return
+            js.schedule(JobInfo.Builder(RETRY_JOB_ID, ComponentName(ctx, SyncJob::class.java))
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY).setMinimumLatency(30_000L).setOverrideDeadline(6 * HOUR).build())
+        } catch (_: Throwable) {}
     }
 
     // ---------- lifecycle ----------
@@ -187,8 +200,10 @@ object Sync {
             if (!busy.compareAndSet(false, true)) { if (done != null) io.execute { reply(status.ifEmpty { "Synced" }) }; return }
             io.execute {
                 var msg = "Couldn't sync just now. I'll try again soon."
-                try { msg = runSync(app) } catch (_: Throwable) {} finally { busy.set(false) }
+                var ok = false
+                try { val r = runSync(app); msg = r.first; ok = r.second } catch (_: Throwable) {} finally { busy.set(false) }
                 status = msg
+                postMain { onFinished(app, ok) }
                 reply(msg)
             }
         } catch (_: Throwable) { busy.set(false); reply("Couldn't sync just now. I'll try again soon.") }
@@ -241,18 +256,19 @@ object Sync {
         (ctx.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.activeNetwork != null
     } catch (_: Throwable) { true }
 
-    private fun runSync(app: Context): String {
-        val k = keys(app) ?: return "Sync isn't set up in this build"
-        if (!online(app)) return "No internet right now. I'll sync when you're back online."
+    /** (status line, reached the relay). */
+    private fun runSync(app: Context): Pair<String, Boolean> {
+        val k = keys(app) ?: return "Sync isn't set up in this build" to true
+        if (!online(app)) return "Offline · will retry" to false
         val name = partnerName()
         try { resendPending(app, k) } catch (_: Throwable) {}
         try { fetchNudges(app, k) } catch (_: Throwable) {}
         val got = runCatching { fetch(app, k) }
         val sent = runCatching { publishBlocking(app, k) }
         return when {
-            got.isFailure && sent.isFailure -> describe(got.exceptionOrNull())
-            got.isFailure -> "Sent yours. Couldn't read $name's data just now."
-            else -> got.getOrNull() ?: "Synced"
+            got.isFailure && sent.isFailure -> describe(got.exceptionOrNull()) to false
+            got.isFailure -> "Sent yours. Couldn't read $name's data just now." to true
+            else -> (got.getOrNull() ?: "Synced") to true
         }
     }
 
@@ -559,7 +575,10 @@ object Sync {
             activity = fin(p.activity, 1.2f, 1.9f, 1.375f), fitnessLevel = p.fitnessLevel.coerceIn(1, 3),
             waterGoalMl = p.waterGoalMl?.takeIf { it in 500..8000 }, kcalTargetOverride = p.kcalTargetOverride?.takeIf { it in 800..6000 },
             eatStartHour = p.eatStartHour.coerceIn(0, 23), eatEndHour = p.eatEndHour.coerceIn(0, 23),
-            cheatDays = p.cheatDays.filter { it in 1..7 }.toSet()
+            cheatDays = p.cheatDays.filter { it in 1..7 }.toSet(),
+            fastStartedAt = p.fastStartedAt.takeIf { it > 0L && it < System.currentTimeMillis() + 2 * DAY_MS } ?: 0L,
+            fastEndedAt = p.fastEndedAt.takeIf { it > 0L && it < System.currentTimeMillis() + 2 * DAY_MS } ?: 0L,
+            fastLog = p.fastLog.filter { it.end < System.currentTimeMillis() + 2 * DAY_MS }.sortedBy { it.start }.takeLast(FastRecord.KEEP)
         )
 
         /** Parses a decrypted snapshot; null unless it's from [partner]. Missing parts stay null. */
@@ -585,6 +604,7 @@ object Sync {
                         if (!pj.has("conditions")) it.conditions = known?.conditions ?: emptySet()
                         if (!pj.has("fastEnabled") && known != null) { it.fastEnabled = known.fastEnabled; it.eatStartHour = known.eatStartHour; it.eatEndHour = known.eatEndHour }
                         if (!pj.has("cheatDays") && known != null) it.cheatDays = known.cheatDays
+                        if (!pj.has("fastLog") && known != null) { it.fastStartedAt = known.fastStartedAt; it.fastEndedAt = known.fastEndedAt; it.fastLog = known.fastLog }
                     }.takeIf { it.id == partner }?.let { sanitizePerson(it) }
                 } catch (_: Throwable) { null }
             }
