@@ -15,22 +15,22 @@
   },
   "v2": {
     "raiyan": {
-      "versionCode": 5,
-      "versionName": "1.3",
-      "file": "CalTrack-Raiyan-1.3.ctu",
-      "sha256": "6fc9fc7d7a701f86a24e4a9b0868d29ed306f438d41fb4e24166ca235724117b",
-      "apkSha256": "1c0f8a0c1812684a0d2b3ade918f663df59a6d047b08e805013e2a6343dfead1",
+      "versionCode": 6,
+      "versionName": "1.3.1",
+      "file": "CalTrack-Raiyan-1.3.1.ctu",
+      "sha256": "9260f6301b94f9b9b14e12bde7c9421c343240b4ae2d853726b7840099766d30",
+      "apkSha256": "c474fa8221183245bf8b84cfcd049ab4833f411ebedb863cd6c2150ce96468af",
       "size": 1410318,
-      "notes": "Your own staples and dishes in the meal plan, a fasting timer, cheat-day cook-offs, reminders, nudges, automatic sync and a faster, smoother app."
+      "notes": "Nudges can now be sent again after just 1 minute."
     },
     "afra": {
-      "versionCode": 5,
-      "versionName": "1.3",
-      "file": "CalTrack-Afra-1.3.ctu",
-      "sha256": "0fcba98c7492b0248de30c480e98a21844095a873b3dce4f18d86c6514f32937",
-      "apkSha256": "aa091eb6ef5818a3f02d496ab9476a86590f22c131277f59b5e30ea5682e3a84",
+      "versionCode": 6,
+      "versionName": "1.3.1",
+      "file": "CalTrack-Afra-1.3.1.ctu",
+      "sha256": "b01f8237b7148afb8c69693e6036b51e02cd3acffb3bf73cb9557bfbef2aebb9",
+      "apkSha256": "e4085aeb7398260f925be21802dbc5a8d600b2e44d4de32326210ff2e00f7ef1",
       "size": 1410318,
-      "notes": "Your own staples and dishes in the meal plan, a fasting timer, cheat-day cook-offs, reminders, nudges, automatic sync and a faster, smoother app."
+      "notes": "Nudges can now be sent again after just 1 minute."
     }
   }
 }

@@ -19,19 +19,19 @@ class NudgesRemindersTest {
     @Test fun limiterCooldownPerKind() {
         val L = Nudges.Limiter({ at(12) }, zone)
         assertTrue(L.canSend(NudgeKind.LOVE, emptyList()))
-        val list = listOf(sent(NudgeKind.LOVE, at(11, 55)))
+        val list = listOf(sent(NudgeKind.LOVE, at(12) - 30_000L))
         assertFalse(L.canSend(NudgeKind.LOVE, list))
-        assertEquals(5 * 60_000L, L.cooldownLeft(NudgeKind.LOVE, list))
+        assertEquals(30_000L, L.cooldownLeft(NudgeKind.LOVE, list))
         assertTrue("other kinds aren't blocked", L.canSend(NudgeKind.WATER, list))
-        assertTrue(L.canSend(NudgeKind.LOVE, list, at(12, 6)))
+        assertTrue(L.canSend(NudgeKind.LOVE, list, at(12, 1)))
         // A clock that went backwards never gives more than one cooldown.
         assertEquals(Nudges.cooldownMs(NudgeKind.LOVE), L.cooldownLeft(NudgeKind.LOVE, listOf(sent(NudgeKind.LOVE, at(18)))))
-        assertEquals(120 * 60_000L, Nudges.cooldownMs(NudgeKind.MOVE))
+        assertEquals(60_000L, Nudges.cooldownMs(NudgeKind.MOVE))
     }
 
     @Test fun limiterDailyCap() {
         val L = Nudges.Limiter({ at(20) }, zone)
-        val many = (0 until Nudges.DAILY_MAX).map { sent(NudgeKind.values()[it % 6], at(8) + it * 3_600_000L / 2) }
+        val many = (0 until Nudges.DAILY_MAX).map { sent(NudgeKind.values()[it % 6], at(8) + it * 6 * 60_000L) }
         assertEquals(Nudges.DAILY_MAX, L.sentToday(many))
         assertFalse(L.canSend(NudgeKind.HUG, many))
         assertEquals(at(0, 0, 1) - at(20), L.cooldownLeft(NudgeKind.HUG, many))   // until midnight

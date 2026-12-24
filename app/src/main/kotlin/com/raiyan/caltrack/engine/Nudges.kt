@@ -37,12 +37,11 @@ object Nudges {
     const val EXTRA_NUDGE = "com.raiyan.caltrack.NUDGE_ID"
     const val KEEP = 60
     const val MAX_AGE_MS = 24 * 60 * 60 * 1000L
-    const val DAILY_MAX = 12
+    const val DAILY_MAX = 100
 
     /** Gentle per-kind cooldowns, so a nudge always feels like a treat, never nagging. */
-    fun cooldownMs(kind: NudgeKind): Long = 60_000L * when (kind) {
-        NudgeKind.LOVE, NudgeKind.HUG -> 10; NudgeKind.CHEER -> 30; NudgeKind.WATER -> 60; NudgeKind.MEAL -> 90; NudgeKind.MOVE -> 120
-    }
+    fun cooldownMs(kind: NudgeKind): Long = 60_000L   // one minute for every kind
+
 
     /** Pure rate limit: per-kind cooldown plus at most [DAILY_MAX] a (local) day. [sent] = this phone's sent nudges. */
     class Limiter(private val clock: () -> Long = { System.currentTimeMillis() }, private val zone: ZoneId = ZoneId.systemDefault()) {
