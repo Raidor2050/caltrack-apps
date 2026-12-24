@@ -250,7 +250,8 @@ for pair in "$PR:raiyan" "$PA:afra"; do
   fi
 done
 adb logcat -d -s CalTrack:W 2>/dev/null | grep -E "slow refresh|main thread blocked" | sed 's/^.*CalTrack: //' | sort | uniq -c | sort -rn | head -20 > "$OUT/slow.txt"
-{ echo "-- slow screen refreshes / watchdog (count, message)"; cat "$OUT/slow.txt"; } >> "$PERF"
+{ echo "-- startup breakdown (last cold starts)"; adb logcat -d -s CalTrack:I 2>/dev/null | grep "startup:" | sed 's/^.*CalTrack: //' | tail -6
+  echo "-- slow screen refreshes / watchdog (count, message)"; cat "$OUT/slow.txt"; } >> "$PERF"
 log "performance:"; cat "$PERF"
 { echo "## Performance (CI emulator, swiftshader)"; echo '```'; cat "$PERF"; echo '```'; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
 

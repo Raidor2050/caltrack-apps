@@ -338,17 +338,30 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         }
     }
 
+    private var shown: List<Hit>? = null
+    private var rowsGen = 0
+
+    /** Rows are built a few per frame (the first screenful at once), so typing never stalls on a long list. */
     private fun showResults(list: List<Hit>) {
+        if (list === shown) return
+        shown = list
+        val gen = ++rowsGen
         results.clear()
         if (list.isEmpty()) {
             results.add(text(a, TextStyle.BODY, p.inkSoft, "No match. Try another word, or use \"Or just a number\" from the + button."), 8)
             return
         }
-        list.forEach { h ->
-            val f = h.food
-            results.add(listRow(a, f.emoji, f.name, h.caption, if (h.warn) p.inkSoft else p.coral,
-                trailing = IconView(a, IconKind.PLUS, p.coral).apply { layoutParams = LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)) }) { choosePortion(f) })
+        fun addRows(from: Int, n: Int) {
+            if (gen != rowsGen) return
+            val end = minOf(list.size, from + n)
+            for (i in from until end) {
+                val h = list[i]; val f = h.food
+                results.add(listRow(a, f.emoji, f.name, h.caption, if (h.warn) p.inkSoft else p.coral,
+                    trailing = IconView(a, IconKind.PLUS, p.coral).apply { layoutParams = LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)) }) { choosePortion(f) })
+            }
+            if (end < list.size) results.postOnAnimation { addRows(end, 8) }
         }
+        addRows(0, 10)
     }
 
     // ---------- portion ----------

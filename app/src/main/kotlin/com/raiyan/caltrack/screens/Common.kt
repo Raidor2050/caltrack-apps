@@ -49,7 +49,7 @@ fun LinearLayout.spacer() { addView(View(context), LinearLayout.LayoutParams(0, 
  * since the last refresh), then at most once per frame however many changes arrive (a sync applies several at once).
  * A failing refresh is logged, never fatal.
  */
-fun View.bindStore(refresh: () -> Unit) {
+fun View.bindStore(refresh: () -> Unit): () -> Unit {
     var seen = -1L
     var at = 0L
     var queued = false
@@ -70,6 +70,8 @@ fun View.bindStore(refresh: () -> Unit) {
         override fun onViewAttachedToWindow(v: View) { Store.addListener(l); runNow() }
         override fun onViewDetachedFromWindow(v: View) { Store.removeListener(l); v.removeCallbacks(tick); queued = false }
     })
+    // Forces one refresh on the next frame (for changes that aren't Store changes, e.g. a background result).
+    return { if (view.isAttachedToWindow) view.postOnAnimation { runNow(force = true) } }
 }
 
 /** A scrolling screen with a large title. Returns (root, column). */

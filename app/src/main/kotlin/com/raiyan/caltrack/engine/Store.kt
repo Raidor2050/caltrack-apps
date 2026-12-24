@@ -81,7 +81,12 @@ object Store {
         if (!migratedV2) { runCatching { migrateV2() }; migratedV2 = true; changed() }
         runCatching { settings.use24h = android.text.format.DateFormat.is24HourFormat(ctx) }
         // The widget can wait until the first frame is drawn (it runs the coach for both people).
-        main.postDelayed({ writeWidget() }, 1500L)
+        main.postDelayed({ widgetWhenWarm(0) }, 1500L)
+    }
+
+    /** Writes the widget once the coach's caches are warm (MainActivity warms them in the background), max ~10 s. */
+    private fun widgetWhenWarm(tries: Int) {
+        if (tries < 8 && _people.any { !Diet.isWarm(it) }) main.postDelayed({ widgetWhenWarm(tries + 1) }, 1000L) else writeWidget()
     }
 
     fun addListener(l: () -> Unit) { if (l !in listeners) listeners.add(l) }

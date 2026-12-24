@@ -178,7 +178,15 @@ object TodayScreen {
 
         var first = true
         var goalsSig: String? = null; var nextSig: String? = null; var mealsSig: String? = null
-        s.root.bindStore {
+        var again: (() -> Unit)? = null
+        var warming = false
+        fun warmUp(pr: Person) {
+            if (warming) return
+            warming = true
+            val copy = pr.copy()
+            Bg.run(null, { Diet.warm(copy) }) { warming = false; again?.invoke() }
+        }
+        again = s.root.bindStore {
             val pr = Store.activePerson
             val mine = pr.id == com.raiyan.caltrack.Flavor.ME
             val today = Dates.today()
@@ -198,7 +206,8 @@ object TodayScreen {
 
             // Pip's mood
             val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-            val sugg = guard("coach") { Coach.suggestions(pr) } ?: emptyList()
+            // On a cold start the coach's food matching warms up in the background; suggestions follow a moment later.
+            val sugg = if (!Diet.isWarm(pr)) { warmUp(pr); emptyList() } else guard("coach") { Coach.suggestions(pr) } ?: emptyList()
             val waterBehind = sugg.any { it.kind == "water" && it.priority >= 2 }
             val mood = when {
                 hour >= Store.settings.sleepHour - 1 || hour < 5 -> Mood.SLEEPY
@@ -272,9 +281,10 @@ object TodayScreen {
             val nSig = "${pr.id}|" + sugg.take(5).joinToString(";") { "${it.kind}|${it.title}|${it.detail}|${it.whenLabel}|${it.ml}|${it.foodId}|${it.recipeId}" }
             if (nSig != nextSig) {
                 nextSig = nSig
+                val wasEmpty = nextRow.childCount == 0
                 nextRow.clear()
                 sugg.take(5).forEach { sg -> guard("suggestion") { nextRow.addView(suggestionCard(a, sg, pip), LinearLayout.LayoutParams(dp(a, 230), -2).apply { marginEnd = dp(a, 10) }) } }
-                if (first) nextRow.staggerIn(50)
+                if (first || wasEmpty) nextRow.staggerIn(50)
             }
 
             // Meals

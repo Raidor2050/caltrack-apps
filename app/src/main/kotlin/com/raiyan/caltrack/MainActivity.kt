@@ -24,10 +24,15 @@ class MainActivity : Activity() {
     private var pendingPhoto: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val t0 = android.os.SystemClock.uptimeMillis()
         super.onCreate(savedInstanceState)
         installCrashLog()
         AnrWatchdog.start(this)
         Store.init(this)
+        // Warm the food-matching caches for both profiles off the main thread (first suggestions, search and plan).
+        val ppl = Store.people.map { it.copy() }
+        Bg.execute { ppl.forEach { com.raiyan.caltrack.engine.Diet.warm(it) } }
+        val tStore = android.os.SystemClock.uptimeMillis()
         Motion.sync(this)
         EdgeToEdge.setup(this)
         val root = FrameLayout(this)
@@ -58,6 +63,17 @@ class MainActivity : Activity() {
             handleIntent(intent)
             root.postDelayed({ maybeShowTogetherIntro() }, 900L)
         }
+        val tBuilt = android.os.SystemClock.uptimeMillis()
+        // Startup trace (logcat "CalTrack: startup"): process start → onCreate → store loaded → screen built → first frame.
+        root.viewTreeObserver.addOnPreDrawListener(object : android.view.ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                root.viewTreeObserver.removeOnPreDrawListener(this)
+                val now = android.os.SystemClock.uptimeMillis()
+                android.util.Log.i("CalTrack", "startup: process→onCreate ${t0 - android.os.Process.getStartUptimeMillis()}ms, " +
+                    "store ${tStore - t0}ms, build ${tBuilt - tStore}ms, layout+first draw ${now - tBuilt}ms")
+                return true
+            }
+        })
         // Everything that isn't needed for the first frame waits until after it (jobs, alarms, network, update check).
         root.post {
             root.postDelayed({

@@ -147,6 +147,20 @@ object Diet {
         val v = likeHits(text, p); if (m.size < 20000) m[key] = v; return v
     }
 
+    private val warmed = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<Any, Boolean>())
+    private fun warmKey(p: Person): Any = listOf(FitKey(p.diet, p.avoidTags, p.conditions, p.dislikes), p.likes)
+
+    /** True once [warm] ran for this profile (every database entry's fit and like count is cached). */
+    fun isWarm(p: Person): Boolean = warmKey(p) in warmed
+
+    /** Fills the caches for [p] (a copy) on a background thread, so the first suggestions / search / plan are instant. */
+    fun warm(p: Person) {
+        if (isWarm(p)) return
+        for (r in RecipeDb.recipes) { fitsRecipe(r, p); likeHitsCached("r:" + r.id, recipeText(r), p) }
+        for (f in com.raiyan.caltrack.data.FoodDb.foods) { fitsFood(f, p); likeHitsCached("f:" + f.id, foodText(f), p) }
+        warmed.add(warmKey(p))
+    }
+
     private fun fitsRecipeRaw(r: Recipe, p: Person): Boolean {
         if (!dietOk(p.diet, r.tags)) return false
         val text = recipeText(r)
