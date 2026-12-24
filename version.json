@@ -15,22 +15,22 @@
   },
   "v2": {
     "raiyan": {
-      "versionCode": 11,
-      "versionName": "1.3.6",
-      "file": "docs/CalTrack-Raiyan-1.3.6.ctu",
-      "sha256": "8e004e511960e5d758e4ed260f8a1fd7fffad562081724cccba56dbb09ade4f0",
-      "apkSha256": "b3aa69e0fb89f7eb1cc53efe9d8fdfc1ea1f7636e563548ee6937a40def9bec9",
-      "size": 1496334,
-      "notes": "Galaxy Fit3 guide in the health connection check."
+      "versionCode": 12,
+      "versionName": "1.3.7",
+      "file": "docs/CalTrack-Raiyan-1.3.7.ctu",
+      "sha256": "57996f07a19d5bb1f1b6c175f28d62fe73bc8b399b4dabb1cf2fd965f7c6185f",
+      "apkSha256": "6c292c042f7ccc1e24f2910e676ebf134eaece40a40fa64637eec7cba34c5685",
+      "size": 1504526,
+      "notes": "Connection check Details: shows exactly what Health Connect sends, with a Share button."
     },
     "afra": {
-      "versionCode": 11,
-      "versionName": "1.3.6",
-      "file": "docs/CalTrack-Afra-1.3.6.ctu",
-      "sha256": "61360c37ac4e889c713c92aa181bdea11e110e4ea86b3c0b4763c94db1312d26",
-      "apkSha256": "c70a1050830ed2cbe757f3bcde2906373ebd557765769b3bcc5e23258b623499",
-      "size": 1496334,
-      "notes": "Galaxy Fit3 guide in the health connection check."
+      "versionCode": 12,
+      "versionName": "1.3.7",
+      "file": "docs/CalTrack-Afra-1.3.7.ctu",
+      "sha256": "83e9744beab6e4becc2656babec1137362ca6cc23e1c2bff8db71cf8903fc6f8",
+      "apkSha256": "8276e86b9c2ca2fb673e9d3c5df745a1a745ecdda4de1a276e59d0041bd90933",
+      "size": 1504526,
+      "notes": "Connection check Details: shows exactly what Health Connect sends, with a Share button."
     }
   }
 }

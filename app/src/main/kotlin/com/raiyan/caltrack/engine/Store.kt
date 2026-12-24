@@ -303,6 +303,13 @@ object Store {
     fun sleepFor(personId: String): List<SleepEntry> = _sleep.filter { it.personId == personId }
     /** Adds Health Connect sessions that aren't here yet (see [Sleep.newImports]); returns how many were new. */
     fun importSleep(incoming: List<SleepEntry>): Int {
+        // A session Samsung Health later extends (same id, new times) replaces the old copy.
+        var updated = 0
+        for (e in incoming) {
+            val i = _sleep.indexOfFirst { it.id == e.id && it.source == "health" }
+            if (i >= 0 && (_sleep[i].startMillis != e.startMillis || _sleep[i].endMillis != e.endMillis) && Sleep.valid(e.startMillis, e.endMillis)) { _sleep[i] = e; updated++ }
+        }
+        if (updated > 0) changed()
         val add = Sleep.newImports(_sleep, incoming)
         if (add.isEmpty()) return 0
         _sleep.addAll(add); _sleep.sortBy { it.startMillis }; changed(); return add.size

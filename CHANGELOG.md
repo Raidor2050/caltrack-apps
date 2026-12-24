@@ -2,6 +2,11 @@
 
 Newest first. Each release ships as two apps (Raiyan's and Afra's) built from this repo. Add an entry here before every release; the first line of your entry is a good patch note for the release workflow.
 
+## 1.3.7 · 24 Dec 2026
+- Connection check → Details: what Health Connect actually sent in the last 2 days (each record with its time, value and app), the record count or exact error for each kind of data, and a log of recent reads, with a Share button.
+- Sleep sessions that Samsung Health later extends are updated instead of skipped.
+- Cleaner Sleep screen: troubleshooting text moved into the connection check.
+
 ## 1.3.6 · 24 Dec 2026
 - Galaxy Fit3 guide in the health connection check: band → Galaxy Wearable → Samsung Health → Health Connect → CalTrack, with buttons to open Galaxy Wearable and Samsung Health.
 

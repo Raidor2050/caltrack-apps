@@ -69,6 +69,30 @@ object Health {
             }
         }.onFailure { done(null, it.message) }
     }
+    /** The raw records Health Connect gives CalTrack for the last [days] days, one readable line each, newest first,
+     *  plus a summary of what CalTrack worked out from them. For the connection check's "what arrived" view. */
+    fun rawLines(ctx: Context, days: Int = 2, done: (List<String>) -> Unit) {
+        val app = ctx.applicationContext ?: ctx
+        if (!available(app)) { done(listOf("Health Connect isn't on this phone")); return }
+        val perms = granted(app)
+        runCatching {
+            exec.execute {
+                Hc.lastError = null
+                val lines = runCatching { Hc.rawLines(app, perms, days) }.getOrElse { listOf("Couldn't read: ${it.message}") }
+                val err = Hc.lastError
+                main.post { runCatching { done(if (err != null) listOf("Health Connect said: $err") + lines else lines) } }
+            }
+        }.onFailure { done(listOf("Couldn't read: ${it.message}")) }
+    }
+
+    private fun logFile(ctx: Context) = java.io.File(ctx.filesDir, "health_log.txt")
+    /** The last reads, newest last (time, what came in, any error). */
+    fun log(ctx: Context): List<String> = runCatching { logFile(ctx).readLines().takeLast(30) }.getOrDefault(emptyList())
+    private fun appendLog(ctx: Context, line: String) = runCatching {
+        val f = logFile(ctx); val old = if (f.exists()) f.readLines().takeLast(60) else emptyList()
+        f.writeText((old + line).joinToString("\n"))
+    }
+
     /** Health Connect's home screen (where every app's access is managed). */
     fun openHome(a: Activity): Boolean = runCatching { a.startActivity(Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); true }.getOrDefault(false)
 
@@ -120,6 +144,11 @@ object Health {
             exec.execute {
                 Hc.lastError = null; Hc.sources.clear()
                 val r = runCatching { Hc.readAll(app, me, kg, perms, now) }.getOrNull()
+                runCatching {
+                    val t = java.text.SimpleDateFormat("MMM d HH:mm", java.util.Locale.US).format(java.util.Date(now))
+                    appendLog(app, "$t · " + (if (r == null) "read failed" else "${r.sleep.size} nights, ${r.steps.count { it.steps > 0 }} step days, ${r.workouts.size} workouts, weight ${if (r.weight != null) "yes" else "no"}") +
+                        " · allowed ${perms.size}/5" + (Hc.lastError?.let { " · error: $it" } ?: ""))
+                }
                 runCatching { sp(app).edit().putString("error", Hc.lastError ?: "")
                     .putString("sources", Hc.sources.map { sourceName(it) }.distinct().sorted().joinToString(", ")).apply() }
                 if (r == null) runCatching { sp(app).edit().putLong("lastRead", 0L).apply() }   // try again on the next open
@@ -242,6 +271,44 @@ private object Hc {
         else -> "Workout"
     }
 
+    fun rawLines(ctx: Context, perms: Set<String>, days: Int): List<String> {
+        val m = manager(ctx) ?: return listOf("Health Connect isn't answering")
+        val zone = java.time.ZoneId.systemDefault()
+        val end = java.time.Instant.now(); val start = end.minus(java.time.Duration.ofDays(days.toLong()))
+        val fmt = java.time.format.DateTimeFormatter.ofPattern("EEE HH:mm").withZone(zone)
+        fun has(p: String) = "android.permission.health.$p" in perms
+        fun src(r: android.health.connect.datatypes.Record) = Health.sourceName(r.metadata.dataOrigin.packageName ?: "?")
+        val out = ArrayList<Pair<Long, String>>()
+        val counts = LinkedHashMap<String, String>()
+        fun <T> typed(name: String, perm: String, f: () -> List<T>): List<T> {
+            if (!has(perm)) { counts[name] = "not allowed"; return emptyList() }
+            return try { f().also { counts[name] = "${it.size} records" } }
+            catch (e: Throwable) { counts[name] = "ERROR ${e.javaClass.simpleName}: ${e.message}"; emptyList() }
+        }
+        typed("Steps", "READ_STEPS") { read(m, android.health.connect.datatypes.StepsRecord::class.java, start, end) }.forEach { r ->
+            out.add(r.startTime.toEpochMilli() to "Steps · ${fmt.format(r.startTime)}–${fmt.format(r.endTime)} · ${r.count} · ${src(r)}") }
+        typed("Sleep", "READ_SLEEP") { read(m, android.health.connect.datatypes.SleepSessionRecord::class.java, start.minus(java.time.Duration.ofHours(12)), end) }.forEach { r ->
+            val h = java.time.Duration.between(r.startTime, r.endTime).toMinutes() / 60f
+            out.add(r.startTime.toEpochMilli() to "Sleep · ${fmt.format(r.startTime)}–${fmt.format(r.endTime)} · ${"%.1f".format(h)} h · ${src(r)}") }
+        typed("Workouts", "READ_EXERCISE") { read(m, android.health.connect.datatypes.ExerciseSessionRecord::class.java, start, end) }.forEach { r ->
+            val mins = java.time.Duration.between(r.startTime, r.endTime).toMinutes()
+            out.add(r.startTime.toEpochMilli() to "Workout · ${fmt.format(r.startTime)} · $mins min · type ${r.exerciseType} · ${src(r)}") }
+        typed("Weight", "READ_WEIGHT") { read(m, android.health.connect.datatypes.WeightRecord::class.java, start, end) }.forEach { r ->
+            out.add(r.time.toEpochMilli() to "Weight · ${fmt.format(r.time)} · ${"%.1f".format(r.weight.inGrams / 1000.0)} kg · ${src(r)}") }
+        typed("Heart rate", "READ_HEART_RATE") { read(m, android.health.connect.datatypes.HeartRateRecord::class.java, start, end) }.let { list ->
+            if (list.isNotEmpty()) out.add(list.maxOf { it.startTime.toEpochMilli() } to "Heart rate · ${list.size} records · ${list.map { src(it) }.distinct().joinToString()}") }
+        val today = Dates.today()
+        val agg = runCatching { perDay(m, android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL, today - 1, today) }.getOrDefault(emptyMap())
+        val raw = runCatching { stepsFromRecords(m, start, end) }.getOrDefault(emptyMap())
+        val head = listOf(
+            "Today's steps: Health Connect total ${agg[today] ?: 0}, best single app ${raw[today] ?: 0}",
+            "Yesterday's steps: Health Connect total ${agg[today - 1] ?: 0}, best single app ${raw[today - 1] ?: 0}",
+            "Time zone: $zone · ${out.size} records in the last $days days",
+            "Per kind: " + counts.entries.joinToString(" · ") { "${it.key}: ${it.value}" },
+            "This app: ${ctx.packageName} · reads for ${com.raiyan.caltrack.Flavor.ME} · Android ${android.os.Build.VERSION.RELEASE}")
+        return head + out.sortedByDescending { it.first }.take(150).map { it.second }
+    }
+
     fun diagnose(ctx: Context, perms: Set<String>): Map<String, Map<String, Int>> {
         val m = manager(ctx) ?: return emptyMap()
         val end = java.time.Instant.now(); val start = end.minus(java.time.Duration.ofDays(7))
@@ -265,7 +332,7 @@ private object Hc {
         val today = Dates.today()
         var failed = 0
         fun has(p: String) = "android.permission.health.$p" in perms
-        fun <T> safe(f: () -> T, dflt: T): T = runCatching(f).getOrElse { failed++; dflt }
+        fun <T> safe(f: () -> T, dflt: T): T = runCatching(f).getOrElse { e -> failed++; lastError = (lastError?.let { "$it; " } ?: "") + e.javaClass.simpleName + ": " + (e.message ?: ""); dflt }
 
         val sleep = if (!has("READ_SLEEP")) emptyList() else safe({
             read(m, android.health.connect.datatypes.SleepSessionRecord::class.java, start, end).mapNotNull { r ->

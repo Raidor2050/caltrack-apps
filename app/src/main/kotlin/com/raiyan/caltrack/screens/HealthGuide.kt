@@ -97,6 +97,34 @@ object HealthGuide {
             }
         }
         refresh.onClick = { check() }
+        // What Health Connect actually sent: raw records of the last 2 days, with a Copy button to send to whoever helps.
+        val rawBox = vcol(a)
+        val rawBtn = text(a, TextStyle.BODY_STRONG, p.inkSoft, "Details ▾").apply { setPadding(0, dp(a, 14), 0, dp(a, 6)) }
+        col.addView(rawBtn); col.addView(rawBox)
+        rawBtn.pressable(0.96f) {
+            if (rawBox.childCount > 0) { rawBox.removeAllViews(); rawBtn.text = "Details ▾"; return@pressable }
+            rawBtn.text = "Details ▴"
+            rawBox.removeAllViews()
+            rawBox.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Reading…"))
+            Health.rawLines(a, 2) { lines ->
+                if (!col.isAttachedToWindow) return@rawLines
+                rawBox.removeAllViews()
+                val all = (lines + listOf("", "Recent reads:") + Health.log(a)).joinToString("\n")
+                rawBox.addView(text(a, TextStyle.CAPTION, p.ink, all.ifEmpty { "Nothing came back." }).apply { setTextIsSelectable(true) })
+                val copy = text(a, TextStyle.BODY_STRONG, p.plum, "Share details →").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
+                copy.pressable(0.96f) {
+                    runCatching {
+                        a.startActivity(android.content.Intent.createChooser(android.content.Intent(android.content.Intent.ACTION_SEND)
+                            .setType("text/plain").putExtra(android.content.Intent.EXTRA_TEXT, all), "Share health details"))
+                    }.onFailure {
+                        val cm = a.getSystemService(android.content.ClipboardManager::class.java)
+                        cm?.setPrimaryClip(android.content.ClipData.newPlainText("CalTrack health details", all))
+                        Snack.show(a, "Copied. Paste it in a message.", "📋")
+                    }
+                }
+                rawBox.addView(copy)
+            }
+        }
         if (Health.sdkOk() && Health.available(a) && Health.granted(a).isNotEmpty()) check()
     }
 }
