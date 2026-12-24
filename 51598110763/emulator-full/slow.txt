@@ -1,0 +1,4 @@
+      2 slow refresh 74ms in FrameLayout
+      1 slow refresh 78ms in FrameLayout
+      1 slow refresh 75ms in FrameLayout
+      1 slow refresh 72ms in FrameLayout

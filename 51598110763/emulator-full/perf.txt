@@ -1,0 +1,17 @@
+raiyan cold start TotalTime (ms): 1216 1265 1252
+raiyan-Today           frames=272   janky=2.57%  p50=16ms p90=26ms p99=32ms
+raiyan-Plan            frames=8     janky=25.00%  p50=16ms p90=16ms p99=16ms
+raiyan-Insights        frames=259   janky=5.02%  p50=16ms p90=26ms p99=61ms
+raiyan-Move            frames=245   janky=4.08%  p50=16ms p90=28ms p99=32ms
+raiyan-search          frames=?     janky=?%  p50=?ms p90=?ms p99=?ms
+afra cold start TotalTime (ms): 1054 1191 1078
+afra-Today             frames=267   janky=3.37%  p50=16ms p90=27ms p99=81ms
+afra-Plan              frames=8     janky=25.00%  p50=16ms p90=16ms p99=16ms
+afra-Insights          frames=257   janky=5.06%  p50=16ms p90=26ms p99=81ms
+afra-Move              frames=248   janky=3.23%  p50=16ms p90=27ms p99=31ms
+afra-search            frames=?     janky=?%  p50=?ms p90=?ms p99=?ms
+-- slow screen refreshes / watchdog (count, message)
+      2 slow refresh 74ms in FrameLayout
+      1 slow refresh 78ms in FrameLayout
+      1 slow refresh 75ms in FrameLayout
+      1 slow refresh 72ms in FrameLayout
