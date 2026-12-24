@@ -27,7 +27,7 @@ if grep -rqs "BuildSecrets" app/src/main/kotlin; then
   if [ -n "${BUILD_SECRETS_KT:-}" ] && [ -f "$BUILD_SECRETS_KT" ]; then cp "$BUILD_SECRETS_KT" "$TB/src/BuildSecrets.kt"
   else cat > "$TB/src/BuildSecrets.kt" <<'KT'
 package com.raiyan.caltrack
-object BuildSecrets { const val SYNC_KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0=" }
+object BuildSecrets { const val SYNC_KEY = "dGVzdC1rZXktdGVzdC1rZXktdGVzdC1rZXktdGVzdC0="; const val UPDATE_KEY = "dXBkYXRlLWtleS11cGRhdGUta2V5LXVwZGF0ZS1rZXk=" }
 KT
   fi
 fi

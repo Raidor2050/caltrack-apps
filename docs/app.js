@@ -128,25 +128,20 @@
     var t = $('.mp-toast[data-side="a"]', duo); t.textContent = msgs[0].t; t.classList.add("show");
   }
 
-  /* ---- version + size from version.json (quiet on failure) ---- */
-  function mb(bytes) { return (bytes / 1048576).toFixed(1) + " MB"; }
-  function setMeta(app, v, size) {
-    var bits = ["Android APK"];
-    if (v) bits.push("v" + v);
-    if (size) bits.push(mb(size));
-    $$('.dl[data-app="' + app + '"] .dl-meta').forEach(function (el) { el.textContent = bits.join(" · "); });
-  }
+  /* ---- buttons: show the install note; version from version.json v2 (quiet on failure) ---- */
+  $$(".dl").forEach(function (b) {
+    b.addEventListener("click", function (e) {
+      e.preventDefault();
+      $$(".dl-note").forEach(function (n) { n.hidden = false; n.classList.remove("pop"); void n.offsetWidth; n.classList.add("pop"); });
+      var row = b.closest(".dl-row"), note = row && row.nextElementSibling;
+      if (note && note.classList.contains("dl-note") && note.scrollIntoView) note.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    });
+  });
   if (window.fetch) {
     fetch("version.json", { cache: "no-cache" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       ["raiyan", "afra"].forEach(function (app) {
-        var o = (j && j[app]) || {}, v = o.versionName || "", size = +(o.size || o.sizeBytes || 0);
-        var apk = $('.dl[data-app="' + app + '"]').getAttribute("href");
-        if (size) { setMeta(app, v, size); return; }
-        setMeta(app, v, 0);
-        fetch(apk, { method: "HEAD", cache: "no-cache" }).then(function (r) {
-          var len = r.ok && +r.headers.get("content-length");
-          if (len) setMeta(app, v, len);
-        }).catch(function () {});
+        var o = (j && j.v2 && j.v2[app]) || {}, v = o.versionName || "";
+        $$('.dl[data-app="' + app + '"] .dl-meta').forEach(function (el) { el.textContent = v ? "Android · v" + v : "Android"; });
       });
     }).catch(function () {});
   }

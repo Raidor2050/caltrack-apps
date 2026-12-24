@@ -316,3 +316,8 @@ h1{font-size:clamp(2.7rem,8.5vw,5.4rem);font-weight:850;letter-spacing:-.035em}
   .js .reveal{opacity:1;transform:none}
   .phone{transform:none}
 }
+
+.dl-note{max-width:34rem;margin:16px auto 0;padding:12px 16px;border-radius:16px;background:var(--surface);color:var(--ink);box-shadow:var(--shadow);font-weight:600;line-height:1.45}
+.dl-note.pop{animation:notePop .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes notePop{0%{opacity:0;transform:translateY(8px) scale(.94)}100%{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.dl-note.pop{animation:none}}

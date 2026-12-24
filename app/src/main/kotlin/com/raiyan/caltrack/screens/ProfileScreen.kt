@@ -358,8 +358,10 @@ object ProfileScreen {
                     { err -> btn.setLoading(false); bar.visibility = View.GONE; status.text = err; btn.shake() })
             }
         }
+        val addr = field(a, "Leave empty for the CalTrack download site", Updater.customBase(a) ?: "")
+        fun saveAddr() { val t = addr.text.toString().trim(); if (t.isEmpty() || t.startsWith("https://")) Updater.setBase(a, t) }
         btn.onClick = {
-            btn.setLoading(true)
+            saveAddr(); btn.setLoading(true)
             Updater.check(a) { rel, err ->
                 btn.setLoading(false)
                 when {
@@ -370,10 +372,9 @@ object ProfileScreen {
             }
         }
         card.addView(btn, LinearLayout.LayoutParams(-1, dp(a, 48)).apply { topMargin = dp(a, 10) })
-        val addr = field(a, "Leave empty for the CalTrack download site", Updater.customBase(a) ?: "")
-        addr.setOnFocusChangeListener { _, has -> val t = addr.text.toString().trim(); if (!has && (t.isEmpty() || t.startsWith("https://"))) Updater.setBase(a, t) }
+        addr.setOnFocusChangeListener { _, has -> if (!has) saveAddr() }
         card.addView(labelled(a, "Update address", addr))
-        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "The app checks this address once a day. Android asks you to confirm each install, and the first time it asks you to allow installs from CalTrack."), lpMatch(6, a))
+        card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "The app checks this address once a day. Updates are encrypted: the app unlocks each one and checks it is a genuine CalTrack build before Android asks you to confirm. The first time, Android asks you to allow installs from CalTrack."), lpMatch(6, a))
         c.add(card)
     }
 

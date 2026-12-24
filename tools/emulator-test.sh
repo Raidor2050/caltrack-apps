@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Drives both CalTrack apps on a running emulator/device through adb + uiautomator.
 #   tools/emulator-test.sh repro121   install the published 1.2.1 APKs (docs/) and reproduce the pairing crash
+#   tools/emulator-test.sh update     UPDATE_BASE=https://.../ : 1.3 (b13/) updates itself to an encrypted 1.3.1
 #   tools/emulator-test.sh full       install build/CalTrack-*.apk: setup, every tab, sync, nudge, monkey
 # Writes screenshots, ui dumps and logcat to $OUT (default emu-out). In "full" mode exits 1 on a crash or ANR.
 set -uo pipefail
@@ -132,6 +133,55 @@ adb root >/dev/null 2>&1; sleep 3; adb wait-for-device; screen_size
 adb shell input keyevent 3; sleep 2; adb logcat -c
 adb shell settings put global window_animation_scale 0; adb shell settings put global transition_animation_scale 0; adb shell settings put global animator_duration_scale 0
 adb shell input keyevent 82 || true
+
+# ---------------- update: 1.3 updates itself to an encrypted 1.3.1 (and refuses a tampered file) ----------------
+if [ "$MODE" = update ]; then
+  : "${UPDATE_BASE:?set UPDATE_BASE to the https folder holding good/ and bad/}"
+  APK13="${APK13:-b13/CalTrack-Raiyan.apk}"
+  screen_size
+  adb uninstall $PR >/dev/null 2>&1 || true
+  adb install -r "$APK13" >/dev/null 2>&1 && log "installed 1.3" || fail "couldn't install 1.3"
+  adb shell pm grant $PR android.permission.POST_NOTIFICATIONS >/dev/null 2>&1 || true
+  adb shell appops set $PR REQUEST_INSTALL_PACKAGES allow >/dev/null 2>&1 || true
+  adb logcat -c
+  launch $PR; onboard $PR raiyan || true
+  log "installed: $(adb shell dumpsys package $PR | grep -m1 versionName | tr -d ' \r')"
+  try_update() { # try_update URL -> leaves the screen after "Download and install"
+    launch $PR; open_profiles
+    for _ in $(seq 1 14); do has 'Check for updates' && break; swipe_up; done
+    has 'Check for updates' || { fail "no 'Check for updates' button"; return 1; }
+    swipe_up; dump
+    xy=$(find_node 'Leave empty for the CalTrack|raw\.githubusercontent|^https://' android.widget.EditText) || xy=$(find_node '^' android.widget.EditText | tail -1)
+    [ -n "$xy" ] || { fail "no update address field"; return 1; }
+    adb shell input tap $xy; sleep 0.5; adb shell input keyevent KEYCODE_MOVE_END
+    adb shell input keyevent $(printf '67 %.0s' $(seq 1 160)); adb shell input text "$1"; adb shell input keyevent 111; sleep 0.5
+    tap '^Check for updates$' 4 || { fail "couldn't tap Check for updates"; return 1; }
+    sleep 6; show "after check"
+    has 'Version 1\.3\.1 is ready' || { fail "1.3.1 wasn't offered from $1"; return 1; }
+    tap 'Download and install' 4 || { fail "no Download and install"; return 1; }
+    sleep 12
+  }
+  # 1) tampered file: refused, app still alive, still 1.3
+  try_update "${UPDATE_BASE}bad/" && { show "after tampered"; has "couldn.t be checked|couldn.t be unlocked|damaged" && log "tampered update refused" || fail "tampered update: no refusal message"; }
+  alive $PR || fail "app died on the tampered update"
+  adb shell dumpsys package $PR | grep -q "versionName=1.3$" || fail "version changed after the tampered update"
+  shot update-tampered
+  # 2) genuine encrypted 1.3.1: Android's confirm dialog, then installed with data kept
+  if try_update "${UPDATE_BASE}good/"; then
+    for _ in 1 2 3 4 5 6; do dump; xy=$(find_node '^(Update|UPDATE|Install|INSTALL)$') && { shot update-confirm; adb shell input tap $xy; log "confirmed Android's install dialog"; break; }; sleep 2; done
+    sleep 20
+  fi
+  V=$(adb shell dumpsys package $PR | grep -m1 versionName | tr -d ' \r'); log "after update: $V"
+  [ "$V" = "versionName=1.3.1" ] && log "updated to 1.3.1" || fail "not updated to 1.3.1 ($V)"
+  launch $PR; sleep 2; show "after update"; shot update-after
+  has 'Raiyan' && log "data kept (Raiyan's profile still there)" || fail "profile missing after the update"
+  save_logcat update
+  extract_crashes "$OUT/logcat-update.txt" > "$OUT/crashes.txt" 2>/dev/null || true
+  grep -q "FATAL EXCEPTION" "$OUT/crashes.txt" 2>/dev/null && fail "crash during the update test"
+  { echo "## Encrypted update test"; for f in "${FAILS[@]:-}"; do [ -n "$f" ] && echo "- FAIL: $f"; done; [ ${#FAILS[@]} -eq 0 ] && echo "- all checks passed"; } >> "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  [ ${#FAILS[@]} -eq 0 ] && { log "UPDATE TEST PASSED"; exit 0; } || { log "UPDATE TEST FAILED: ${#FAILS[@]}"; exit 1; }
+fi
+
 log "mode=$MODE  apks: $APK_R $APK_A"
 install_both || exit 1
 

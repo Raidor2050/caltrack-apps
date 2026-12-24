@@ -20,11 +20,21 @@ if [ -z "${SYNC_KEY_FILE:-}" ] && [ -z "${CALTRACK_SYNC_KEY:-}" ]; then
   export CALTRACK_SYNC_KEY
   echo "WARNING: no SYNC_KEY_FILE or CALTRACK_SYNC_KEY set: using a random sync key. These APKs sync only with each other, not with release builds." >&2
 fi
+# Update key: unlocks the encrypted APKs the in-app updater downloads. Same sources/rules as the sync key:
+#   UPDATE_KEY_FILE=path/to/update-key.txt, or CALTRACK_UPDATE_KEY=..., else random for this build only.
+if [ -z "${UPDATE_KEY_FILE:-}" ] && [ -z "${CALTRACK_UPDATE_KEY:-}" ]; then
+  CALTRACK_UPDATE_KEY="$(openssl rand -base64 32 2>/dev/null || head -c 32 /dev/urandom | base64)"
+  export CALTRACK_UPDATE_KEY
+  echo "WARNING: no UPDATE_KEY_FILE or CALTRACK_UPDATE_KEY set: using a random update key. These APKs can't unlock release updates." >&2
+fi
 if [ $# -eq 0 ]; then "$0" raiyan; "$0" afra; exit 0; fi
 ME="$1"; case "$ME" in raiyan) PARTNER=afra; NAME=Raiyan ;; afra) PARTNER=raiyan; NAME=Afra ;; *) echo "usage: $0 [raiyan|afra]"; exit 1 ;; esac
 APP_ID="com.raiyan.caltrack.$ME"
 BD="${BUILD_DIR:-build}"; OUT=$BD/$ME; rm -rf "$OUT"; mkdir -p "$OUT/gen" "$OUT/classes" "$OUT/dexin" "$OUT/src"
 sed -e "s/@APP_LABEL@/CalTrack $NAME/g" -e "s/@APP_ID@/$APP_ID/g" -e "s/@ICON@/ic_launcher_$ME/g" app/src/main/AndroidManifest.xml > "$OUT/AndroidManifest.xml"
+# Optional version override, e.g. VERSION_CODE=6 VERSION_NAME=1.3.1 ./build.sh (test updates)
+[ -n "${VERSION_CODE:-}" ] && sed -i -E "s/android:versionCode=\"[0-9]+\"/android:versionCode=\"$VERSION_CODE\"/" "$OUT/AndroidManifest.xml"
+[ -n "${VERSION_NAME:-}" ] && sed -i -E "s/android:versionName=\"[^\"]*\"/android:versionName=\"$VERSION_NAME\"/" "$OUT/AndroidManifest.xml"
 cat > "$OUT/src/Flavor.kt" <<KT
 package com.raiyan.caltrack
 object Flavor { const val ME = "$ME"; const val PARTNER = "$PARTNER" }
@@ -38,8 +48,15 @@ fi
 [ -n "$SK" ] || { echo "The sync key is empty" >&2; exit 1; }
 # Only base64-ish characters go into Kotlin source; anything else is base64-encoded first.
 if ! printf %s "$SK" | grep -Eq '^[A-Za-z0-9+/=_-]+$'; then SK="$(printf %s "$SK" | base64 -w0)"; fi
-( umask 077; printf 'package com.raiyan.caltrack\nobject BuildSecrets { const val SYNC_KEY = "%s" }\n' "$SK" > "$OUT/src/BuildSecrets.kt" )
-unset SK
+if [ -n "${UPDATE_KEY_FILE:-}" ]; then
+  [ -r "$UPDATE_KEY_FILE" ] || { echo "UPDATE_KEY_FILE is not readable" >&2; exit 1; }
+  UK="$(tr -d ' \t\r\n' < "$UPDATE_KEY_FILE")"
+else
+  UK="$(printf %s "$CALTRACK_UPDATE_KEY" | tr -d ' \t\r\n')"
+fi
+printf %s "$UK" | grep -Eq '^[A-Za-z0-9+/=]{40,}$' || { echo "The update key must be base64 of 32 bytes" >&2; exit 1; }
+( umask 077; printf 'package com.raiyan.caltrack\nobject BuildSecrets { const val SYNC_KEY = "%s"; const val UPDATE_KEY = "%s" }\n' "$SK" "$UK" > "$OUT/src/BuildSecrets.kt" )
+unset SK UK
 
 echo "== resources"
 "$AAPT2" compile --dir app/src/main/res -o "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
