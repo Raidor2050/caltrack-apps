@@ -1,0 +1,20 @@
+raiyan cold start TotalTime (ms): 1221 1198 1225
+raiyan-Today           frames=265   janky=4.91%  p50=19ms p90=26ms p99=65ms
+raiyan-Plan            frames=149   janky=4.03%  p50=16ms p90=17ms p99=113ms
+raiyan-Insights        frames=266   janky=4.51%  p50=16ms p90=25ms p99=65ms
+raiyan-Move            frames=246   janky=3.25%  p50=16ms p90=16ms p99=17ms
+raiyan-search          frames=14    janky=92.86%  p50=16ms p90=30ms p99=32ms
+afra cold start TotalTime (ms): 1131 1118 1150
+afra-Today             frames=272   janky=1.84%  p50=16ms p90=16ms p99=17ms
+afra-Plan              frames=151   janky=4.64%  p50=16ms p90=26ms p99=200ms
+afra-Insights          frames=266   janky=4.14%  p50=16ms p90=26ms p99=65ms
+afra-Move              frames=246   janky=2.44%  p50=16ms p90=16ms p99=16ms
+afra-search            frames=16    janky=81.25%  p50=16ms p90=24ms p99=32ms
+-- startup breakdown (last cold starts)
+startup: first frame total 933ms = measure/layout 0 draw 0 sync 0 issue 8 swap 1 gpu 10ms
+startup: process→onCreate 48ms, store 23ms, build 27ms, resume+layout 40ms
+startup: first frame total 949ms = measure/layout 58 draw 9 sync 1 issue 752 swap 110 gpu 121ms
+startup: first frame total 950ms = measure/layout 0 draw 0 sync 0 issue 1 swap 7 gpu 24ms
+startup: process→onCreate 45ms, store 22ms, build 29ms, resume+layout 32ms
+startup: first frame total 963ms = measure/layout 68 draw 5 sync 0 issue 762 swap 110 gpu 122ms
+-- slow screen refreshes / watchdog (count, message)
