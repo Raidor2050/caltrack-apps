@@ -2,6 +2,10 @@
 
 Newest first. Each release ships as two apps (Raiyan's and Afra's) built from this repo. Add an entry here before every release; the first line of your entry is a good patch note for the release workflow.
 
+## 1.3.5 · 24 Dec 2026
+- Health connection check (Sleep → "Step-by-step connection check"): checks Android version, Health Connect, CalTrack's access, and which apps shared data in the last 7 days, with a fix and a button for each step.
+- Steps: per day, the larger of Health Connect's total and Samsung Health's own records, so steps still come in when Samsung Health isn't in Health Connect's priority list. Reads more records per check.
+
 ## 1.3.4 · 24 Dec 2026
 - CalTrack can now see Samsung Health, Google Fit and Health Connect (Android hides other apps unless they're listed), so "Open Samsung Health" works.
 - The Sleep screen shows how many kinds of health data are allowed and which apps shared data.

@@ -10,6 +10,11 @@ Template:
 - Anything the next person should know (open bugs, half-done work, things to test on a real phone).
 ```
 
+## 2026-12-24 (later) · Raiyan (with Claude)
+- 1.3.4/1.3.5: Samsung Health wasn't visible to CalTrack (Android package visibility; fixed with <queries>). Steps now use max(aggregate, best single source's raw records) per day because Health Connect totals skip apps outside its priority list. Added an in-app connection check (screens/HealthGuide.kt).
+- Samsung Health only writes into Health Connect once it has write permission there (Health Connect → App permissions → Samsung Health) and its own sharing switch is on. Health Connect lets apps read only from 30 days before the first grant.
+- Not tested on a real Samsung phone yet. Release workflow secrets: the secrets check failed on Dec 24 (CALTRACK_KEYSTORE_B64 not found), so releases were made locally with tools/release.sh.
+
 ## 2026-12-24 · Raiyan (with Claude)
 - Released 1.3 → 1.3.4 in one day (see CHANGELOG.md).
 - Decided: sync is automatic with a key built into the apps, so plain APKs are shared privately (first installs only) and the public site hosts only encrypted update files.

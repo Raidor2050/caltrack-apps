@@ -55,6 +55,23 @@ object Health {
         "com.google.android.apps.healthdata", "com.android.healthconnect.controller" -> "Health Connect"
         else -> pkg.substringAfterLast('.').replaceFirstChar { it.uppercase() }
     }
+    /** What Health Connect holds for the last 7 days: data type -> (app name -> number of records). Callback on the main thread. */
+    fun diagnose(ctx: Context, done: (Map<String, Map<String, Int>>?, String?) -> Unit) {
+        val app = ctx.applicationContext ?: ctx
+        if (!available(app)) { done(null, "Health Connect isn't on this phone"); return }
+        val perms = granted(app)
+        runCatching {
+            exec.execute {
+                Hc.lastError = null
+                val r = runCatching { Hc.diagnose(app, perms) }.getOrNull()
+                val err = Hc.lastError
+                main.post { runCatching { done(r?.mapValues { (_, m) -> m.mapKeys { sourceName(it.key) } }, err) } }
+            }
+        }.onFailure { done(null, it.message) }
+    }
+    /** Health Connect's home screen (where every app's access is managed). */
+    fun openHome(a: Activity): Boolean = runCatching { a.startActivity(Intent("android.health.connect.action.HEALTH_HOME_SETTINGS")); true }.getOrDefault(false)
+
     /** Opens Samsung Health, where its Health Connect sharing is switched on. */
     fun openSamsungHealth(a: Activity): Boolean = runCatching {
         val i = a.packageManager.getLaunchIntentForPackage("com.sec.android.app.shealth") ?: return false
@@ -180,7 +197,7 @@ private object Hc {
             out.addAll(r.records)
             runCatching { r.records.forEach { rec -> rec.metadata.dataOrigin.packageName?.let { sources.add(it) } } }
             token = r.nextPageToken
-        } while (token != -1L && ++pages < 10)
+        } while (token != -1L && ++pages < 30)
         return out
     }
 
@@ -219,6 +236,22 @@ private object Hc {
         else -> "Workout"
     }
 
+    fun diagnose(ctx: Context, perms: Set<String>): Map<String, Map<String, Int>> {
+        val m = manager(ctx) ?: return emptyMap()
+        val end = java.time.Instant.now(); val start = end.minus(java.time.Duration.ofDays(7))
+        fun has(p: String) = "android.permission.health.$p" in perms
+        fun <T : android.health.connect.datatypes.Record> count(cls: Class<T>): Map<String, Int> = runCatching {
+            read(m, cls, start, end).groupingBy { it.metadata.dataOrigin.packageName ?: "?" }.eachCount()
+        }.getOrDefault(emptyMap())
+        val out = LinkedHashMap<String, Map<String, Int>>()
+        if (has("READ_STEPS")) out["Steps"] = count(android.health.connect.datatypes.StepsRecord::class.java)
+        if (has("READ_SLEEP")) out["Sleep"] = count(android.health.connect.datatypes.SleepSessionRecord::class.java)
+        if (has("READ_EXERCISE")) out["Workouts"] = count(android.health.connect.datatypes.ExerciseSessionRecord::class.java)
+        if (has("READ_WEIGHT")) out["Weight"] = count(android.health.connect.datatypes.WeightRecord::class.java)
+        if (has("READ_HEART_RATE")) out["Heart rate"] = count(android.health.connect.datatypes.HeartRateRecord::class.java)
+        return out
+    }
+
     fun readAll(ctx: Context, me: String, kg: Float, perms: Set<String>, now: Long): Health.Result {
         val m = manager(ctx) ?: return Health.Result(emptyList(), emptyList(), emptyList(), null, 1)
         val end = java.time.Instant.ofEpochMilli(now)
@@ -237,7 +270,10 @@ private object Hc {
 
         val steps = if (!has("READ_STEPS")) emptyMap() else safe({
             val agg = perDay(m, android.health.connect.datatypes.StepsRecord.STEPS_COUNT_TOTAL, today - Health.DAYS + 1, today)
-            if (agg.values.any { it > 0L }) agg else stepsFromRecords(m, start, end).filterKeys { it in (today - Health.DAYS + 1)..today }.ifEmpty { agg }
+            // Health Connect's totals only count apps in its priority list; a newly connected Samsung Health can be missing
+            // from it. So per day, take the larger of the total and the best single app's own records (last 7 days).
+            val raw = runCatching { stepsFromRecords(m, end.minus(java.time.Duration.ofDays(7)), end) }.getOrDefault(emptyMap())
+            (agg.keys + raw.keys).filter { it in (today - Health.DAYS + 1)..today }.associateWith { d -> maxOf(agg[d] ?: 0L, raw[d] ?: 0L) }
         }, emptyMap())
         val hr = if (!has("READ_HEART_RATE")) emptyMap() else safe({ perDay(m, android.health.connect.datatypes.HeartRateRecord.BPM_AVG, today - 6, today) }, emptyMap())
         val days = (steps.keys + hr.keys).toSortedSet()

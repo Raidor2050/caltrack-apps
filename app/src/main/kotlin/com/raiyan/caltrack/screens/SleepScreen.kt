@@ -155,9 +155,12 @@ object SleepScreen {
             card.addView(listRow(a, "🩺", "Health Connect isn't available", "It's part of Android 14 and newer. Check for a system update; logging by hand still works.", p.sky))
             return
         }
+        val guide = text(a, TextStyle.BODY_STRONG, p.plum, "Step-by-step connection check →").apply { setPadding(0, dp(a, 6), 0, dp(a, 6)) }
+        guide.pressable(0.96f) { HealthGuide.show(a) }
         if (!Health.connected(a)) {
             card.addView(listRow(a, "🔗", "Connect health data", "Bring in sleep, steps, workouts, weight and heart rate", p.plum,
                 IconView(a, IconKind.CHEVRON_RIGHT, p.inkSoft)) { HealthOffer.show(a) })
+            card.addView(guide)
             val alt = text(a, TextStyle.BODY_STRONG, p.inkSoft, "No permission screen? Turn CalTrack on in Health Connect →").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
             alt.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect → App permissions → CalTrack", "⚙️") }
             card.addView(alt)
@@ -190,6 +193,7 @@ object SleepScreen {
             sh.pressable(0.96f) { if (!Health.openSamsungHealth(a)) Snack.show(a, "Samsung Health isn't on this phone", "⌚") }
             card.addView(sh)
         }
+        card.addView(guide)
         val manage = text(a, TextStyle.BODY_STRONG, p.inkSoft, "Change what's shared").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
         manage.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect to change access", "⚙️") }
         card.addView(manage)
