@@ -104,6 +104,15 @@ class MainActivity : Activity() {
         }
     }
 
+    /** Safety net: a view tree rebuilt while a touch is being delivered can make the framework's own
+     *  dispatch throw. Drop that one gesture (send a cancel) instead of crashing the app. */
+    override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean = try { super.dispatchTouchEvent(ev) } catch (e: RuntimeException) {
+        if (e !is NullPointerException && e !is IndexOutOfBoundsException && e !is IllegalStateException) throw e
+        android.util.Log.w("CalTrack", "touch dispatch recovered", e)
+        runCatching { val c = android.view.MotionEvent.obtain(ev); c.action = android.view.MotionEvent.ACTION_CANCEL; super.dispatchTouchEvent(c); c.recycle() }
+        true
+    }
+
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
     private fun handleIntent(i: Intent?) {
