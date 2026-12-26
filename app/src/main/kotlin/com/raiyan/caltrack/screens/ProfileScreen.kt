@@ -345,7 +345,7 @@ object ProfileScreen {
         val st = Store.settings
         c.add(sectionTitle(a, "AI photo estimate (optional)"))
         val card = Card.tinted(a, p.plum, 0.08f)
-        card.addView(text(a, TextStyle.BODY, p.ink, "With your own Anthropic API key, the app sends your meal photos to Anthropic to name the dishes and estimate grams and calories. Without it, you pick the food yourself and nothing leaves the phone."))
+        card.addView(text(a, TextStyle.BODY, p.ink, "With your own Anthropic API key, the app sends your meal photos to Anthropic to name the dishes and estimate grams and calories. Without it, photo recognition runs on the phone and suggests the dish, and nothing leaves the phone."))
         card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Photo estimates can be off by 20–40%. Typing the weight in grams tightens it. Each estimate uses your API credit."), lpMatch(6, a))
         val status = text(a, TextStyle.BODY_STRONG, if (Secrets.hasApiKey(a)) p.mint else p.inkSoft,
             if (Secrets.hasApiKey(a)) "Key saved (encrypted on this phone)" else "No key saved")

@@ -252,19 +252,27 @@ data class CookOff(
     }
 }
 
+/**
+ * One line of the shared grocery list. [updatedAt] is when it last changed on either phone (the sync merges item by item,
+ * newest wins); [deleted] marks a removed line (a tombstone) so the removal syncs too. Screens only see live items
+ * (Store.groceries); see [Groceries.merge].
+ */
 data class GroceryItem(
     var name: String, var qty: Float, var unit: String, var aisle: String,
-    var priceBdt: Int, var checked: Boolean = false, var fromPlan: Boolean = false
+    var priceBdt: Int, var checked: Boolean = false, var fromPlan: Boolean = false,
+    var updatedAt: Long = 0L, var deleted: Boolean = false
 ) {
     /** Identity used for merging and toggling. */
     val key: String get() = "${name.trim().lowercase()}|${unit.trim().lowercase()}"
 
     fun toJson(): JSONObject = JSONObject().put("name", name).put("qty", qty.toDouble()).put("unit", unit)
         .put("aisle", aisle).put("priceBdt", priceBdt).put("checked", checked).put("fromPlan", fromPlan)
+        .put("upd", updatedAt).put("del", deleted)
     companion object {
         fun fromJson(o: JSONObject) = GroceryItem(
             o.optString("name"), o.optDouble("qty", 1.0).toFloat(), o.optString("unit"), o.optString("aisle", "Other"),
-            o.optInt("priceBdt"), o.optBoolean("checked"), o.optBoolean("fromPlan")
+            o.optInt("priceBdt"), o.optBoolean("checked"), o.optBoolean("fromPlan"),
+            o.optLong("upd", 0L).coerceAtLeast(0L), o.optBoolean("del", false)
         )
     }
 }

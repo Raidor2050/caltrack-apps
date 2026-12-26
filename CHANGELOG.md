@@ -2,6 +2,11 @@
 
 Newest first. Each release ships as two apps (Raiyan's and Afra's) built from this repo. Add an entry here before every release; the first line of your entry is a good patch note for the release workflow.
 
+## 1.3.8 · 26 Dec 2026
+- Photo recognition on the phone, no API key: after a photo, CalTrack suggests the 3 likeliest dishes (Google's open AIY food model, 2,023 dishes), you tap one and set the amount. It works offline after a one-time 21 MB download. The Claude estimate stays as an optional extra for people with their own key.
+- Grocery list: each item now syncs on its own, so ticks and removals on one phone no longer get wiped by the other. Swipe an item to remove it, long-press to edit it.
+- To-do lists: items keep their place after an edit or untick, an overdue item ticked by mistake can be unticked, saving an edit no longer undoes the partner's tick, a fast phone clock no longer undoes ticks, and reminders disappear once an item is ticked or deleted.
+
 ## 1.3.7 · 24 Dec 2026
 - Connection check → Details: what Health Connect actually sent in the last 2 days (each record with its time, value and app), the record count or exact error for each kind of data, and a log of recent reads, with a Share button.
 - Sleep sessions that Samsung Health later extends are updated instead of skipped.

@@ -223,30 +223,79 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         h = Sheet.show(a, col, "Photo ${i + 1}")
     }
 
-    // ---------- AI estimate ----------
+    // ---------- photo recognition ----------
+    private var guesses: List<FoodGuess> = emptyList()
+    private var guessedFor: List<String> = emptyList()
+    private var recognising = false
+
     private fun renderAi() {
         aiCard.clear()
         aiCard.setOnTouchListener(null); aiCard.setOnClickListener(null); aiCard.isClickable = false
         aiCard.scaleX = 1f; aiCard.scaleY = 1f; aiCard.alpha = 1f
-        val hasKey = Secrets.hasApiKey(a)
-        val on = Store.settings.aiEnabled && hasKey
         val head = hrow(a)
         head.addView(IconView(a, IconKind.SPARKLE, p.plum), LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)))
         head.gap(8)
-        head.addView(text(a, TextStyle.BODY_STRONG, p.ink, "AI photo estimate"), lpWeight())
+        head.addView(text(a, TextStyle.BODY_STRONG, p.ink, "Photo recognition"), lpWeight())
         aiCard.addView(head)
-        if (!on) {
+        if (photos.isEmpty()) {
+            aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Take a photo and I'll suggest the dish, on the phone and offline."), lpMatch(4, a)); return
+        }
+        if (!com.raiyan.caltrack.ml.FoodModel.ready(a)) {
             aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft,
-                "Off. Add your own Anthropic API key in Profiles to have photos read for you. Picking the food below works offline."), lpMatch(4, a))
-            aiCard.pressable(0.98f) { a.openProfiles() }
+                "Recognise dishes on the phone, free and offline. It needs a one-time download of ${com.raiyan.caltrack.ml.FoodModel.SIZE_MB} MB."), lpMatch(4, a))
+            val get = PrimaryButton(a, "Get photo recognition", IconKind.SPARKLE, p.plum)
+            aiCard.addView(get, LinearLayout.LayoutParams(-1, dp(a, 52)).apply { topMargin = dp(a, 10) })
+            val status = text(a, TextStyle.CAPTION, p.inkSoft, "")
+            aiCard.addView(status, lpMatch(6, a))
+            get.onClick = {
+                get.setLoading(true)
+                com.raiyan.caltrack.ml.FoodModel.download(a, { pct -> if (isAttachedToWindow) status.text = "Downloading… $pct%" }) { err ->
+                    if (!isAttachedToWindow) return@download
+                    get.setLoading(false)
+                    if (err != null) { status.text = err; aiCard.shake() } else renderAi()
+                }
+            }
+            claudeButton()
             return
         }
-        if (photos.isEmpty()) {
-            aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Take a photo first; more angles give a better read."), lpMatch(4, a)); return
+        if (guessedFor != photos.toList() && !recognising) {
+            recognising = true
+            val forPhotos = photos.toList()
+            aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Looking at the photo…"), lpMatch(4, a))
+            com.raiyan.caltrack.ml.FoodModel.recognise(a, forPhotos) { list, err ->
+                recognising = false
+                if (!isAttachedToWindow) return@recognise
+                guesses = list; guessedFor = forPhotos
+                if (err != null) Snack.show(a, err, "🤔")
+                renderAi()
+            }
+            claudeButton()
+            return
         }
+        if (guesses.isEmpty()) {
+            aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft, "I couldn't tell what this is. Pick it below."), lpMatch(4, a))
+        } else {
+            aiCard.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Is it one of these? Tap it, then set the amount."), lpMatch(4, a))
+            guesses.forEach { g ->
+                val row = hrow(a).apply { setPadding(0, dp(a, 10), 0, dp(a, 10)) }
+                row.addView(text(a, TextStyle.BODY, p.ink, g.dish.emoji))
+                row.gap(10)
+                row.addView(text(a, TextStyle.BODY_STRONG, p.ink, g.food().name).apply { maxLines = 2 }, lpWeight())
+                row.addView(text(a, TextStyle.CAPTION, p.inkSoft, FoodGuesses.percent(g.confidence)))
+                row.contentDescription = "${g.food().name}, ${FoodGuesses.percent(g.confidence)} sure"
+                row.pressable(0.97f) { choosePortion(g.food()) }
+                aiCard.addView(row, lpMatch(2, a))
+            }
+        }
+        claudeButton()
+    }
+
+    /** The optional Claude estimate, only with the person's own API key. */
+    private fun claudeButton() {
+        if (!(Store.settings.aiEnabled && Secrets.hasApiKey(a)) || photos.isEmpty()) return
         val grams = field(a, "Total weight in grams (optional)", number = true)
         aiCard.addView(grams, lpMatch(10, a))
-        val btn = PrimaryButton(a, "Estimate from ${photos.size} photo" + (if (photos.size > 1) "s" else ""), IconKind.SPARKLE, p.plum)
+        val btn = PrimaryButton(a, "Estimate with Claude", IconKind.SPARKLE, p.plum, tonal = true)
         aiCard.addView(btn, LinearLayout.LayoutParams(-1, dp(a, 52)).apply { topMargin = dp(a, 10) })
         btn.onClick = {
             btn.setLoading(true)
@@ -408,7 +457,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
         add.onClick = {
             val e = Estimate.forFood(f, grams, mult, oil)
             if (existing != null) { existing.est = e; existing.multiplier = mult; existing.grams = grams; existing.oil = oil }
-            else tray.add(TrayItem(f.name, f.emoji, f.id, e, if (photos.isEmpty()) "pick" else "photo_pick", mult, grams, oil))
+            else tray.add(TrayItem(f.name, f.emoji, f.id.takeUnless { FoodGuesses.isModelFood(it) }, e, if (FoodGuesses.isModelFood(f.id)) "photo_ml" else if (photos.isEmpty()) "pick" else "photo_pick", mult, grams, oil))
             renderTray(); h?.dismiss()
             saveBtn.jelly()
         }
@@ -447,7 +496,7 @@ class LogScreen(private val a: MainActivity, private val photos: MutableList<Str
             val del = IconButton(a, IconKind.CLOSE, "Remove ${t.name}", p.inkSoft, sizeDp = 40f)
             del.onClick = { tray.removeAt(i); renderTray() }
             val cap = "${t.est.grams} g" + (if (t.grams != null) " weighed" else "") + " · ${t.est.low}–${t.est.high} kcal" +
-                (if (t.source == "photo_ai") " · from photo" else "")
+                (if (t.source == "photo_ai" || t.source == "photo_ml") " · from photo" else "")
             val row = listRow(a, t.emoji, "${t.name}  ·  ${t.est.kcal} kcal", cap, p.coral, del) {
                 val f = t.foodId?.let { FoodDb.byId(it) }
                 if (f != null && t.source != "photo_ai") choosePortion(f, t) else editAiItem(t)

@@ -83,8 +83,9 @@ object Reminders {
             val pi = alarmIntent(app)
             am.cancel(pi)
             val pr = prefs(app)
-            if (!pr.enabled) return
             Store.init(app)
+            try { clearStaleTodoNotifications(app) } catch (_: Throwable) {}
+            if (!pr.enabled) return
             val now = System.currentTimeMillis()
             val st = dayState(now)
             val next = nextTimes(pr, Store.person(Flavor.ME), now, ZoneId.systemDefault(), st.first, st.second, st.third)
@@ -305,6 +306,17 @@ object Reminders {
         reschedule(app)
     }
 
+    private fun todoNotifId(id: String) = 6000 + (id.hashCode() and 0xfff)
+
+    /** Takes down a to-do reminder once its item is ticked or deleted (here, or on the partner's phone via sync). */
+    private fun clearStaleTodoNotifications(app: Context) {
+        val sp = app.getSharedPreferences(STATE, Context.MODE_PRIVATE)
+        val posted = (sp.getString("todoPosted", "") ?: "").split(",").filter { it.isNotBlank() }
+        if (posted.isEmpty()) return
+        val nm = app.getSystemService(NotificationManager::class.java) ?: return
+        for (id in Todos.staleNotified(posted, Store.todos)) runCatching { nm.cancel(todoNotifId(id)) }
+    }
+
     private fun postDueTodos(app: Context, pr: ReminderPrefs, now: Long, sp: android.content.SharedPreferences) {
         val posted = (sp.getString("todoPosted", "") ?: "").split(",").filter { it.isNotBlank() }
         val due = todoTimes(pr, now - 20 * 60_000L).filter { it.first <= now + 2 * 60_000L && "${it.second}@${it.first}" !in posted }.take(4)
@@ -312,7 +324,7 @@ object Reminders {
         if (canPost(app)) for ((_, kind) in due) {
             val t = Store.todo(kind.removePrefix(Todos.KIND)) ?: continue
             val (title, text) = todoPhrase(t, Store.settings.use24h)
-            post(app, CH_REMINDERS, 6000 + (t.id.hashCode() and 0xfff), title, text, if (t.list == Todos.SHARED) OPEN_TODO_SHARED else OPEN_TODO, null)
+            post(app, CH_REMINDERS, todoNotifId(t.id), title, text, if (t.list == Todos.SHARED) OPEN_TODO_SHARED else OPEN_TODO, null)
         }
         sp.edit().putString("todoPosted", (posted + due.map { "${it.second}@${it.first}" }).takeLast(40).joinToString(",")).apply()
     }

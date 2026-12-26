@@ -182,24 +182,25 @@ object TodoScreen {
         col.add(title); col.add(note, 10)
         val today = Dates.today()
         var day = t.epochDay
-        var time = t.timeMinutes
+        var timeOn = t.timeMinutes != null
+        var time = t.timeMinutes ?: 18 * 60
         val dayChips = ChipFlow(a, multi = false, accent = p.coral)
         val sel = when (day) { null -> 0; today -> 1; today + 1 -> 2; else -> 3 }
         val labels = listOf("No day", "Today", "Tomorrow") + if (sel == 3) listOf(Todos.whenLabel(t.copy(timeMinutes = null), today, false)) else emptyList()
         dayChips.setItems(labels, setOf(sel))
         dayChips.onChange = { s -> day = when (s.firstOrNull() ?: 0) { 0 -> null; 1 -> today; 2 -> today + 1; else -> t.epochDay } }
         col.add(dayChips, 10)
-        val timeToggle = toggleRow(a, "At a time", null, time != null) { on -> time = if (on) (time ?: 18 * 60) else null }
+        val timeToggle = toggleRow(a, "At a time", null, timeOn) { on -> timeOn = on }
         col.add(timeToggle, 4)
-        col.add(stepper(a, "Time", t.timeMinutes ?: 18 * 60, 0..(23 * 60 + 45), step = 15, wrap = true, format = { Dates.clock(it, Store.settings.use24h) }) { time = it })
+        col.add(stepper(a, "Time", time, 0..(23 * 60 + 45), step = 15, wrap = true, format = { Dates.clock(it, Store.settings.use24h) }) { time = it })
         val save = PrimaryButton(a, "Save", IconKind.CHECK, p.coral)
         col.addView(save, LinearLayout.LayoutParams(-1, dp(a, 52)).apply { topMargin = dp(a, 14) })
         val h = Sheet.show(a, col, "Edit to-do")
         save.onClick = {
             val newTitle = title.text.toString().trim()
             if (newTitle.isEmpty()) title.shake() else {
-                Store.updateTodo(t.copy(title = newTitle.take(Todos.MAX_TITLE), note = note.text.toString().trim().take(Todos.MAX_NOTE),
-                    epochDay = day, timeMinutes = if (day != null) time else null))
+                // Edits the item as it is now, so a tick that synced in while the sheet was open isn't undone.
+                Store.editTodo(t.id, newTitle, note.text.toString(), day, if (timeOn) time else null)
                 h.dismiss()
             }
         }

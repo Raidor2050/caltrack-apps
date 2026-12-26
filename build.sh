@@ -61,25 +61,28 @@ unset SK UK
 echo "== resources"
 "$AAPT2" compile --dir app/src/main/res -o "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
 "$AAPT2" link -I "$ANDROID_JAR" --manifest "$OUT/AndroidManifest.xml" --rename-manifest-package "$APP_ID" --java "$OUT/gen" \
-   --min-sdk-version 26 --target-sdk-version 34 -o "$OUT/base.apk" "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
+   --min-sdk-version 26 --target-sdk-version 34 -A app/src/main/assets -o "$OUT/base.apk" "$OUT/res.zip" 2>&1 | grep -v '^warn' || true
 [ -f "$OUT/base.apk" ]
 
 echo "== R + kotlin"
 javac -nowarn --release 8 -cp "$ANDROID_JAR" -d "$OUT/classes" $(find "$OUT/gen" -name '*.java') 2>&1 | grep -v -e JAVA_TOOL -e 'warning:' || true
 CP=$(ls "$KOTLIN_LIBS"/*.jar | tr '\n' ':')
+TFL="$(ls app/libs/tflite/*.jar | tr '\n' ':')"
 java -Xmx3g -cp "$CP" org.jetbrains.kotlin.cli.jvm.K2JVMCompiler -no-reflect -no-stdlib -nowarn \
    -jvm-target 1.8 -Xlambdas=class -Xsam-conversions=class -Xstring-concat=inline \
    -Xno-param-assertions -Xno-call-assertions -Xno-receiver-assertions \
-   -cp "$ANDROID_JAR:$STDLIB:$OUT/classes" -d "$OUT/classes" "$OUT/src/Flavor.kt" "$OUT/src/BuildSecrets.kt" $(find app/src/main/kotlin -name '*.kt' ! -name Flavor.kt ! -name BuildSecrets.kt) 2>&1 | grep -v JAVA_TOOL || true
+   -cp "$ANDROID_JAR:$STDLIB:$TFL$OUT/classes" -d "$OUT/classes" "$OUT/src/Flavor.kt" "$OUT/src/BuildSecrets.kt" $(find app/src/main/kotlin -name '*.kt' ! -name Flavor.kt ! -name BuildSecrets.kt) 2>&1 | grep -v JAVA_TOOL || true
 [ -n "$(find "$OUT/classes" -name 'MainActivity.class')" ]
 
 echo "== dex"
 (cd "$OUT/classes" && jar cf ../dexin/app.jar .)
 cp "$STDLIB" "$OUT/dexin/stdlib.jar"; zip -q -d "$OUT/dexin/stdlib.jar" 'META-INF/versions/*' 'module-info.class' >/dev/null 2>&1 || true
-"$DX" --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/dexin/app.jar" "$OUT/dexin/stdlib.jar" 2>&1 | grep -v JAVA_TOOL || true
+"$DX" --dex --min-sdk-version=26 --output="$OUT/classes.dex" "$OUT/dexin/app.jar" "$OUT/dexin/stdlib.jar" app/libs/tflite/*.jar 2>&1 | grep -v JAVA_TOOL || true
 
 echo "== package"
 cp "$OUT/base.apk" "$OUT/unsigned.apk"; (cd "$OUT" && zip -q unsigned.apk classes.dex)
+# TensorFlow Lite native code for on-device food recognition (ARM phones only)
+rm -rf "$OUT/native" && mkdir -p "$OUT/native/lib" && cp -r app/libs/tflite/jni/* "$OUT/native/lib/" && (cd "$OUT/native" && zip -q -r ../unsigned.apk lib)
 zipalign -f -p 4 "$OUT/unsigned.apk" "$OUT/aligned.apk"
 if [ -n "${RELEASE_KEYSTORE:-}" ] && [ -f "$RELEASE_KEYSTORE" ]; then
   # Release signing: RELEASE_KEYSTORE=path/to.jks RELEASE_PASS_FILE=path/to/password.txt ./build.sh
