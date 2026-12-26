@@ -363,6 +363,8 @@ object Sync {
             // To-dos: this phone's own list (wholesale on the other side) and the shared day plan with its tombstones (merged per item).
             .put("todos", arr(Store.todos.filter { it.list == me && !it.deleted }) { it.toJson() })
             .put("sharedTodos", arr(Store.todos.filter { it.list == Todos.SHARED }) { it.toJson() })
+            // Groceries line by line with their stamps and removals (newer apps merge these; "groceries" stays for older ones).
+            .put("groceryItems", arr(Store.groceryState) { it.toJson() })
         return Captured(o, arr(Store.plan) { it.toJson() }, arr(Store.groceries) { it.toJson() }, now)
     }
 
@@ -402,10 +404,18 @@ object Sync {
             }
         } catch (_: Throwable) {}
         try {
-            if (s.groceries != null && Merge.takeTheirs(s.grocTs, p.getLong("grocTs", 0L))) {
+            val newer = Merge.takeTheirs(s.grocTs, p.getLong("grocTs", 0L))
+            if (s.groceryItems != null) {
+                // Line by line: a tick or removal made here since our last send survives, and so does theirs.
+                Store.mergeGroceries(s.groceryItems)
+                if (newer) ed.putLong("grocTs", s.grocTs)
+            } else if (s.groceries != null && newer) {
+                // An older partner app sends only its whole list.
                 Store.setGroceries(s.groceries)
                 ed.putLong("grocTs", s.grocTs).putString("grocHash", hash(grocJson()))
-                if (s.budget in 100..10_000_000 && s.budget != Store.settings.weeklyFoodBudget) { Store.settings.weeklyFoodBudget = s.budget; Store.updateSettings(Store.settings) }
+            }
+            if (newer && (s.groceryItems != null || s.groceries != null) && s.budget in 100..10_000_000 && s.budget != Store.settings.weeklyFoodBudget) {
+                Store.settings.weeklyFoodBudget = s.budget; Store.updateSettings(Store.settings)
             }
         } catch (_: Throwable) {}
         ed.apply()
@@ -564,7 +574,9 @@ object Sync {
         val planTs: Long, val plan: List<PlanSlot>?, val grocTs: Long, val groceries: List<GroceryItem>?, val budget: Int,
         val nudges: List<Nudge>?,
         val sleep: List<SleepEntry>? = null, val steps: List<StepsDay>? = null,
-        val todos: List<TodoItem>? = null, val sharedTodos: List<TodoItem>? = null
+        val todos: List<TodoItem>? = null, val sharedTodos: List<TodoItem>? = null,
+        /** Grocery lines with stamps and tombstones (null from an older app: use [groceries]). */
+        val groceryItems: List<GroceryItem>? = null
     )
 
     /** Decoding and merge decisions. Garbage never throws: it's null, or dropped item by item. */
@@ -642,12 +654,22 @@ object Sync {
                 sleep = list("sleep") { SleepEntry.fromJson(it).takeIf { e -> e.personId == partner && ok(e.endMillis) && Sleep.valid(e.startMillis, e.endMillis) } }?.distinctBy { it.id },
                 steps = list("steps") { StepsDay.fromJson(it).takeIf { d -> d.personId == partner && d.epochDay >= fromDay && d.epochDay <= today + 1 } }?.distinctBy { it.epochDay },
                 todos = list("todos") { TodoItem.fromJson(it)?.takeIf { t -> t.list == partner && !t.deleted }?.let { t -> todoClock(t, now) } }?.distinctBy { it.id },
-                sharedTodos = list("sharedTodos") { TodoItem.fromJson(it)?.takeIf { t -> t.list == Todos.SHARED }?.let { t -> todoClock(t, now) } }?.distinctBy { it.id }
+                sharedTodos = list("sharedTodos") { TodoItem.fromJson(it)?.takeIf { t -> t.list == Todos.SHARED }?.let { t -> todoClock(t, now) } }?.distinctBy { it.id },
+                groceryItems = list("groceryItems") { GroceryItem.fromJson(it).takeIf { g -> g.name.isNotBlank() }?.let { g ->
+                    g.copy(name = g.name.trim().take(80), qty = fin(g.qty, 0f, 100_000f, 1f), priceBdt = g.priceBdt.coerceIn(0, 10_000_000),
+                        updatedAt = if (g.updatedAt > now + MAX_CLOCK_AHEAD_MS) now else g.updatedAt) } }
+                    ?.groupBy { it.key }?.values?.map { dup -> dup.reduce { a, b -> if (Groceries.wins(b, a)) b else a } }
             )
         }
 
-        /** A partner clock far in the future must not make an item win every later merge: cap its stamp at now + 10 min. */
-        fun todoClock(t: TodoItem, now: Long): TodoItem = if (t.updatedAt > now + 10 * 60_000L) t.copy(updatedAt = now) else t
+        /**
+         * A partner clock wildly in the future must not make an item win every later merge: a stamp over a day ahead is
+         * pulled back to now. Smaller skews are kept as they are, because a local edit is always stamped just after the
+         * item's current stamp (see Store.updateTodo), so it still wins; pulling those back would make the partner's copy
+         * look newer again on every sync and undo ticks made in between.
+         */
+        const val MAX_CLOCK_AHEAD_MS = DAY_MS
+        fun todoClock(t: TodoItem, now: Long): TodoItem = if (t.updatedAt > now + MAX_CLOCK_AHEAD_MS) t.copy(updatedAt = now) else t
 
         fun decodeNudge(text: String, partner: String, me: String, now: Long): Nudge? =
             try { decodeNudge(JSONObject(text), partner, me, now) } catch (_: Throwable) { null }

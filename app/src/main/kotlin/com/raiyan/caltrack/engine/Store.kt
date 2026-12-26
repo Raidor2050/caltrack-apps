@@ -68,7 +68,10 @@ object Store {
     val weights: List<WeightEntry> get() = _weights
     val expenses: List<Expense> get() = _expenses
     val plan: List<PlanSlot> get() = _plan
-    val groceries: List<GroceryItem> get() = _groceries
+    /** The grocery list as the screens show it (removed lines left out). */
+    val groceries: List<GroceryItem> get() = _groceries.filter { !it.deleted }
+    /** Every grocery line, removed ones (tombstones) included: what the sync sends and merges. */
+    val groceryState: List<GroceryItem> get() = _groceries
 
     val isInitialized: Boolean get() = appContext != null
     /** The application context once [init] ran (for engine code that may run before an Activity exists). */
@@ -278,16 +281,77 @@ object Store {
     fun planFor(epochDay: Long): List<PlanSlot> = _plan.filter { it.epochDay == epochDay }.sortedBy { it.meal.ordinal }
     fun planWeek(fromDay: Long): List<PlanSlot> = _plan.filter { it.epochDay in fromDay until fromDay + 7 }
 
-    fun setGroceries(items: List<GroceryItem>) { _groceries.clear(); _groceries.addAll(items); changed() }
-    fun addGrocery(g: GroceryItem) = upsert(_groceries, g) { it.key == g.key }
-    fun updateGrocery(g: GroceryItem) = upsert(_groceries, g) { it.key == g.key }
-    fun toggleGrocery(key: String) { _groceries.firstOrNull { it.key == key }?.let { it.checked = !it.checked; changed() } }
-    fun removeGrocery(key: String) { if (_groceries.removeAll { it.key == key }) changed() }
-    fun clearCheckedGroceries() { if (_groceries.removeAll { it.checked }) changed() }
+    // Every change below is stamped (Groceries.stamp) and a removal leaves a tombstone, so the partner's phone merges it
+    // line by line instead of one whole list overwriting the other.
+    private fun putGroceries(items: List<GroceryItem>) {
+        if (items == _groceries) return
+        _groceries.clear(); _groceries.addAll(items); changed()
+    }
+    private fun liveGrocery(key: String) = _groceries.firstOrNull { it.key == key && !it.deleted }
+
+    /** The whole live list becomes [items] (changed lines stamped now, missing ones removed). */
+    fun setGroceries(items: List<GroceryItem>) = putGroceries(Groceries.replaceAll(_groceries, items, System.currentTimeMillis()))
+
+    /** Adds a line. One that's already there isn't replaced (its amount and price stay); if it was ticked it's back on the list. */
+    fun addGrocery(g: GroceryItem) {
+        val name = g.name.trim()
+        if (name.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val live = liveGrocery(g.key)
+        if (live != null) { if (live.checked) { live.checked = false; live.updatedAt = Groceries.stamp(live, now); changed() }; return }
+        val old = _groceries.firstOrNull { it.key == g.key }
+        val item = g.copy(name = name, checked = false, deleted = false, updatedAt = Groceries.stamp(old, now))
+        putGroceries(Groceries.sorted(_groceries.filter { it.key != g.key } + item))
+    }
+    /** Replaces the live line with the same key. */
+    fun updateGrocery(g: GroceryItem) {
+        val old = liveGrocery(g.key) ?: return
+        putGroceries(Groceries.sorted(_groceries.filter { it.key != g.key } + g.copy(deleted = false, updatedAt = Groceries.stamp(old, System.currentTimeMillis()))))
+    }
+    /**
+     * Long-press edit: new name and amount for the line [key]. A new name is a new line (the old one is removed); it
+     * then counts as added by hand, so a rebuild from the plan doesn't overwrite it. False when the line is gone.
+     */
+    fun editGrocery(key: String, name: String, qty: Float): Boolean {
+        val old = liveGrocery(key) ?: return false
+        val n = name.trim().take(80)
+        if (n.isEmpty() || qty.isNaN() || qty.isInfinite() || qty <= 0f) return false
+        val now = System.currentTimeMillis()
+        val edited = old.copy(name = n, qty = qty.coerceAtMost(100_000f))
+        if (edited.key == key) { if (edited != old) putGroceries(Groceries.sorted(_groceries.filter { it.key != key } + edited.copy(updatedAt = Groceries.stamp(old, now)))); return true }
+        val other = _groceries.firstOrNull { it.key == edited.key }
+        val gone = old.copy(deleted = true, checked = false, updatedAt = Groceries.stamp(old, now))
+        putGroceries(Groceries.sorted(_groceries.filter { it.key != key && it.key != edited.key } + gone + edited.copy(fromPlan = false, updatedAt = Groceries.stamp(other, now))))
+        return true
+    }
+    fun toggleGrocery(key: String) {
+        liveGrocery(key)?.let { it.checked = !it.checked; it.updatedAt = Groceries.stamp(it, System.currentTimeMillis()); changed() }
+    }
+    /** Removes a line (a tombstone, so the removal syncs); returns it as it was, for Undo. */
+    fun removeGrocery(key: String): GroceryItem? {
+        val old = liveGrocery(key) ?: return null
+        val was = old.copy()
+        old.deleted = true; old.updatedAt = Groceries.stamp(old, System.currentTimeMillis())
+        changed(); return was
+    }
+    /** Undo for [removeGrocery]: the line comes back as it was. */
+    fun restoreGrocery(g: GroceryItem) {
+        val cur = _groceries.firstOrNull { it.key == g.key }
+        if (cur != null && !cur.deleted) return
+        putGroceries(Groceries.sorted(_groceries.filter { it.key != g.key } + g.copy(deleted = false, updatedAt = Groceries.stamp(cur, System.currentTimeMillis()))))
+    }
+    fun clearCheckedGroceries() {
+        val now = System.currentTimeMillis()
+        var any = false
+        for (g in _groceries) if (g.checked && !g.deleted) { g.deleted = true; g.checked = false; g.updatedAt = Groceries.stamp(g, now); any = true }
+        if (any) changed()
+    }
+    /** Sync: the partner's lines (tombstones included) merged into ours, newest change per line wins. */
+    fun mergeGroceries(incoming: List<GroceryItem>) = putGroceries(Groceries.merge(_groceries, incoming, System.currentTimeMillis()))
 
     /** Rebuild the grocery list from the plan from [fromDay] for [days], keeping manual items and ticks. */
     fun rebuildGroceries(fromDay: Long = Dates.today(), days: Int = 7) =
-        setGroceries(Groceries.refresh(_groceries, _plan.filter { it.epochDay in fromDay until fromDay + days && !it.cooked }, _people))
+        putGroceries(Groceries.refresh(_groceries, _plan.filter { it.epochDay in fromDay until fromDay + days && !it.cooked }, _people))
 
     /** Wipes all history (keeps profiles + settings). */
     fun clearHistory() {
@@ -303,6 +367,13 @@ object Store {
     fun sleepFor(personId: String): List<SleepEntry> = _sleep.filter { it.personId == personId }
     /** Adds Health Connect sessions that aren't here yet (see [Sleep.newImports]); returns how many were new. */
     fun importSleep(incoming: List<SleepEntry>): Int {
+        // A session Samsung Health later extends (same id, new times) replaces the old copy.
+        var updated = 0
+        for (e in incoming) {
+            val i = _sleep.indexOfFirst { it.id == e.id && it.source == "health" }
+            if (i >= 0 && (_sleep[i].startMillis != e.startMillis || _sleep[i].endMillis != e.endMillis) && Sleep.valid(e.startMillis, e.endMillis)) { _sleep[i] = e; updated++ }
+        }
+        if (updated > 0) changed()
         val add = Sleep.newImports(_sleep, incoming)
         if (add.isEmpty()) return 0
         _sleep.addAll(add); _sleep.sortBy { it.startMillis }; changed(); return add.size
@@ -465,6 +536,18 @@ object Store {
         val i = _todos.indexOfFirst { it.id == t.id }
         if (i < 0 || !canEdit(_todos[i].list) || t.list != _todos[i].list) return
         _todos[i] = t.copy(updatedAt = maxOf(System.currentTimeMillis(), _todos[i].updatedAt + 1)); todosChanged()
+    }
+    /**
+     * The edit sheet's Save: applies the new words, day and time to the item as it is now (a tick or edit that synced in
+     * while the sheet was open is kept). False when it's gone or can't be edited here.
+     */
+    fun editTodo(id: String, title: String, note: String, epochDay: Long?, timeMinutes: Int?): Boolean {
+        val t = todo(id) ?: return false
+        val clean = title.trim().take(Todos.MAX_TITLE)
+        if (clean.isEmpty() || !canEdit(t.list)) return false
+        updateTodo(t.copy(title = clean, note = note.trim().take(Todos.MAX_NOTE), epochDay = epochDay,
+            timeMinutes = if (epochDay != null) timeMinutes?.coerceIn(0, 1439) else null))
+        return true
     }
     fun toggleTodo(id: String) {
         val t = todo(id) ?: return

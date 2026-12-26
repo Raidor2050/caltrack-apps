@@ -21,6 +21,8 @@ object PlanScreen {
     private var day = Dates.today()
     /** Re-renders the visible plan without touching the Store (day picks are UI state). */
     private var rerender: (() -> Unit)? = null
+    /** What's typed in "Add an item", kept when the list re-renders (a tick, or a sync arriving mid-typing). */
+    private var groceryDraft = ""
 
     fun build(a: MainActivity): View {
         val p = a.pal
@@ -272,12 +274,17 @@ object PlanScreen {
         body.add(head, 8)
 
         val addRow = hrow(a).apply { setPadding(0, dp(a, 12), 0, 0) }
-        val nameF = field(a, "Add an item (e.g. lemons)")
-        addRow.addView(nameF, lpWeight())
+        val nameF = field(a, "Add an item (e.g. lemons)", groceryDraft)
+        nameF.setSelection(nameF.text.length)
+        nameF.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(t: CharSequence?, st: Int, c: Int, af: Int) {}
+            override fun onTextChanged(t: CharSequence?, st: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { groceryDraft = e?.toString() ?: "" }
+        })
         val addB = IconButton(a, IconKind.PLUS, "Add item", p.bg, p.ink)
         addB.onClick = {
             val n = nameF.text.toString().trim()
-            if (n.isEmpty()) nameF.shake() else { Store.addGrocery(GroceryItem(n, 1f, "pc", "Other", 0)); nameF.setText("") }
+            if (n.isEmpty()) nameF.shake() else { groceryDraft = ""; nameF.setText(""); Store.addGrocery(GroceryItem(n.take(80), 1f, "pc", "Other", 0)) }
         }
         addRow.gap(8); addRow.addView(addB)
         body.add(addRow)
@@ -299,9 +306,37 @@ object PlanScreen {
                 row.addView(name, lpWeight().apply { marginStart = dp(a, 12) })
                 row.addView(text(a, TextStyle.NUMBER_SM, p.inkSoft, Groceries.qtyLabel(g) + if (g.priceBdt > 0) " · ${money(g.priceBdt)}" else ""))
                 row.pressable(0.98f) { box.jelly(); Store.toggleGrocery(g.key) }
-                card.addView(row)
+                row.setOnLongClickListener { guard("edit grocery") { editGrocery(a, g) }; true }
+                // Swipe to remove (Undo), as on the to-do lists.
+                val swipe = SwipeRow(a, row) {
+                    val old = Store.removeGrocery(g.key)
+                    if (old != null) Snack.show(a, "Removed “${old.name.take(40)}”", "🗑️", "Undo") { Store.restoreGrocery(old) }
+                }
+                swipe.collapseOnDelete = false
+                swipe.radiusDp = 10f
+                card.addView(swipe)
             }
             body.add(card, 6)
+        }
+    }
+
+    /** Long-press on a grocery line: change its name or amount. */
+    private fun editGrocery(a: MainActivity, g: GroceryItem) {
+        val col = vcol(a)
+        val name = field(a, "Item", g.name)
+        val qty = field(a, "Amount (${g.unit})", Groceries.qtyLabel(g.copy(unit = "")).trim(), number = true, decimal = true)
+        col.add(name); col.add(qty, 10)
+        val save = PrimaryButton(a, "Save", IconKind.CHECK, a.pal.mint)
+        col.addView(save, LinearLayout.LayoutParams(-1, dp(a, 52)).apply { topMargin = dp(a, 14) })
+        val h = Sheet.show(a, col, "Edit item")
+        save.onClick = {
+            val n = name.text.toString().trim()
+            val q = qty.text.toString().trim().replace(',', '.').toFloatOrNull()
+            when {
+                n.isEmpty() -> name.shake()
+                q == null || q <= 0f || q.isNaN() || q.isInfinite() -> qty.shake()
+                else -> { Store.editGrocery(g.key, n, q); h.dismiss() }
+            }
         }
     }
 

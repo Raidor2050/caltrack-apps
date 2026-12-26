@@ -155,9 +155,12 @@ object SleepScreen {
             card.addView(listRow(a, "🩺", "Health Connect isn't available", "It's part of Android 14 and newer. Check for a system update; logging by hand still works.", p.sky))
             return
         }
+        val guide = text(a, TextStyle.BODY_STRONG, p.plum, "Step-by-step connection check →").apply { setPadding(0, dp(a, 6), 0, dp(a, 6)) }
+        guide.pressable(0.96f) { HealthGuide.show(a) }
         if (!Health.connected(a)) {
             card.addView(listRow(a, "🔗", "Connect health data", "Bring in sleep, steps, workouts, weight and heart rate", p.plum,
                 IconView(a, IconKind.CHEVRON_RIGHT, p.inkSoft)) { HealthOffer.show(a) })
+            card.addView(guide)
             val alt = text(a, TextStyle.BODY_STRONG, p.inkSoft, "No permission screen? Turn CalTrack on in Health Connect →").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
             alt.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect → App permissions → CalTrack", "⚙️") }
             card.addView(alt)
@@ -178,18 +181,9 @@ object SleepScreen {
         val last = Health.lastRead(a)
         val sum = Health.lastSummary(a)
         if (last > 0L) card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Last checked ${clockLabel(last)}" + if (sum.isNotEmpty()) " · $sum" else ""), lpMatch(4, a))
-        val err = Health.lastError(a)
-        if (err.isNotEmpty()) card.addView(text(a, TextStyle.CAPTION, p.coral, "Health Connect said: $err"), lpMatch(6, a))
-        val srcs = Health.lastSources(a)
-        val nPerm = Health.granted(a).size
-        card.addView(text(a, TextStyle.CAPTION, p.inkSoft,
-            "Access: $nPerm of 5 kinds allowed · " + (if (srcs.isEmpty()) "no app has shared data into Health Connect yet" else "data from $srcs")), lpMatch(6, a))
-        if (Health.lastEmpty(a) || (st == null || st.steps == 0)) {
-            card.addView(text(a, TextStyle.CAPTION, p.ink, HealthOffer.HOW_TO_SHARE), lpMatch(8, a))
-            val sh = text(a, TextStyle.BODY_STRONG, p.plum, "Open Samsung Health →").apply { setPadding(0, dp(a, 10), 0, dp(a, 2)) }
-            sh.pressable(0.96f) { if (!Health.openSamsungHealth(a)) Snack.show(a, "Samsung Health isn't on this phone", "⌚") }
-            card.addView(sh)
-        }
+        if (Health.lastEmpty(a) || Health.lastError(a).isNotEmpty())
+            card.addView(text(a, TextStyle.CAPTION, p.inkSoft, "Not much has come in yet. The connection check below shows what to fix."), lpMatch(6, a))
+        card.addView(guide)
         val manage = text(a, TextStyle.BODY_STRONG, p.inkSoft, "Change what's shared").apply { setPadding(0, dp(a, 10), 0, dp(a, 4)) }
         manage.pressable(0.96f) { if (!Health.openSettings(a)) Snack.show(a, "Open Settings → Health Connect to change access", "⚙️") }
         card.addView(manage)
